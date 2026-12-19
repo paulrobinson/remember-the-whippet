@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The app's one palette (see Visual design in the spec). Tags can use any entry.
-enum PaletteColour: String, CaseIterable, Identifiable {
+nonisolated enum PaletteColour: String, CaseIterable, Identifiable, Sendable {
     case red, orange, amber, green, teal, blue, indigo, purple, pink, brown, grey
 
     var id: String { rawValue }

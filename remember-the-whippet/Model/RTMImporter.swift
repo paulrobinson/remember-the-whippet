@@ -273,14 +273,14 @@ nonisolated enum RTMConvert {
 
 // MARK: - The import itself
 
-struct RTMImportOptions: Sendable {
+nonisolated struct RTMImportOptions: Sendable {
     /// Also bring in tasks already completed in RTM.
     var includeCompleted = false
     /// Delete every task, tag, note and smart list first.
     var replaceExisting = false
 }
 
-struct RTMImportReport: Equatable, Sendable {
+nonisolated struct RTMImportReport: Equatable, Sendable {
     var tasksAdded = 0
     var alreadyImported = 0
     var completedLeftOut = 0
