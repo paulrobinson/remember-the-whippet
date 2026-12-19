@@ -1,9 +1,17 @@
 import SwiftUI
+import SwiftData
 
-@main struct MyApp: App {
+@main
+struct RememberTheWhippetApp: App {
+    let container = Store.makeContainer()
+    @State private var clock = AppClock()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .environment(clock)
+                .task { SampleData.seedIfNeeded(container.mainContext) }
         }
+        .modelContainer(container)
     }
 }

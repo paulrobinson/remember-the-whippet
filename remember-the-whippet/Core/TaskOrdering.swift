@@ -32,7 +32,7 @@ nonisolated struct TaskSorter {
 
 /// A section of the Due this week view.
 nonisolated struct DayGroup: Equatable, Sendable {
-    enum Kind: Equatable, Sendable {
+    enum Kind: Hashable, Sendable {
         case overdue
         /// A day, as its start-of-day date.
         case day(Date)

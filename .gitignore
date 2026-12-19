@@ -2,3 +2,6 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 .DS_Store
+
+# RTM exports dropped in the repo folder for the importer
+/*.json
