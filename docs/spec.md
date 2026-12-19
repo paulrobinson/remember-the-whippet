@@ -14,51 +14,17 @@ Working name: Remember the Whippet (RTW)
 ## Features in scope
 
 These seven features cover everything I use in RTM today.
-|
 
-Feature |
-
-What it does |
-|
-
-Due views |
-
-Four built-in lists at the top of the sidebar: Due today, Due tomorrow, Due this week and All tasks. Due today is the main screen when the app opens. Each shows a count. Due today includes overdue tasks, below today's tasks within each priority. |
-|
-
-Smart Add |
-
-Type one line and the parser fills in due date, priority, tags and repeat. Chips show what it understood as you type. |
-|
-
-Due dates and priorities |
-
-Natural-language dates and priority 1, 2, 3 or none. |
-|
-
-Tags |
-
-Any number of tags per task. There are no lists: tags and smart lists do that job. Tasks with no tags still show in the due views and All tasks. Each tag has a colour and an optional emoji (see Visual design). |
-|
-
-Repeating tasks |
-
-Fixed schedule ("every") or relative to completion ("after"). Completing a task creates the next one. |
-|
-
-Subtasks and notes |
-
-Subtasks are a simple checklist on the parent task: each item is a line of text with a tick, with no due date, priority or tags of its own. The task list shows checklist progress on the task’s card, such as 3/7. Any number of notes per task. |
-|
-
-Smart lists and search |
-
-Saved queries shown like lists, plus a search bar using the same query language. |
-|
-
-Completed-task log |
-
-Every completed task is appended to a log file in a folder I choose in iCloud Drive. |
+| Feature | What it does |
+| --- | --- |
+| Due views | Four built-in lists at the top of the sidebar: Due today, Due tomorrow, Due this week and All tasks. Due today is the main screen when the app opens. Each shows a count. Due today includes overdue tasks, below today's tasks within each priority. |
+| Smart Add | Type one line and the parser fills in due date, priority, tags and repeat. Chips show what it understood as you type. |
+| Due dates and priorities | Natural-language dates and priority 1, 2, 3 or none. |
+| Tags | Any number of tags per task. There are no lists: tags and smart lists do that job. Tasks with no tags still show in the due views and All tasks. Each tag has a colour and an optional emoji (see Visual design). |
+| Repeating tasks | Fixed schedule ("every") or relative to completion ("after"). Completing a task creates the next one. |
+| Subtasks and notes | Subtasks are a simple checklist on the parent task: each item is a line of text with a tick, with no due date, priority or tags of its own. The task list shows checklist progress on the task’s card, such as 3/7. Any number of notes per task. |
+| Smart lists and search | Saved queries shown like lists, plus a search bar using the same query language. |
+| Completed-task log | Every completed task is appended to a log file in a folder I choose in iCloud Drive. |
 
 **App icon badge.** The red badge on the app icon shows how many incomplete tasks are due today or overdue, the same count as the Due today list. This needs badge permission only, with no alerts or sounds. The badge updates whenever a task changes. To roll over at midnight while the app is closed, the app schedules a silent local notification for 00:00 that carries only the new day's count (tasks due that day plus everything still overdue). I believe that works on current iOS, but it needs testing.
 
@@ -95,41 +61,13 @@ Themes
 ## Smart Add syntax
 
 One line holds the task name plus optional tokens, in any order. Example: `Pay window cleaner ^fri !2 #home #money *every month`.
-|
 
-Token |
-
-Meaning |
-
-Examples |
-|
-
-`^` |
-
-Due date, optional time |
-
-`^today`, `^tomorrow`, `^fri`, `^3 jan`, `^in 2 weeks`, `^mon 9am` |
-|
-
-`!` |
-
-Priority |
-
-`!1`, `!2`, `!3` |
-|
-
-`#` |
-
-Tag (new tags are created) |
-
-`#work`, `#shopping` |
-|
-
-`*` |
-
-Repeat rule (see Repeat rules) |
-
-`*daily`, `*every 2 weeks`, `*after 3 days` |
+| Token | Meaning | Examples |
+| --- | --- | --- |
+| ^ | Due date, optional time | ^today, ^tomorrow, ^fri, ^3 jan, ^in 2 weeks, ^mon 9am |
+| ! | Priority | !1, !2, !3 |
+| # | Tag (new tags are created) | #work, #shopping |
+| * | Repeat rule (see Repeat rules) | *daily, *every 2 weeks, *after 3 days |
 
 Rules:
 - 
@@ -153,27 +91,11 @@ New tags: a `#name` that doesn't match an existing tag asks before creating it, 
 ## Repeat rules
 
 There are two kinds of repeat. When a repeating task is completed, the app creates the next occurrence and keeps the completed one in history.
-|
 
-Kind |
-
-Next due date |
-
-Examples |
-|
-
-every |
-
-Next date on the fixed schedule after the current due date |
-
-`*daily`, `*weekly`, `*every 2 weeks`, `*every month`, `*every mon, thu`, `*every month on the 1st`, `*every last fri` |
-|
-
-after |
-
-Completion date plus the interval |
-
-`*after 3 days`, `*after 2 weeks`, `*after 1 month` |
+| Kind | Next due date | Examples |
+| --- | --- | --- |
+| every | Next date on the fixed schedule after the current due date | *daily, *weekly, *every 2 weeks, *every month, *every mon, thu, *every month on the 1st, *every last fri |
+| after | Completion date plus the interval | *after 3 days, *after 2 weeks, *after 1 month |
 
 Rules:
 - 
@@ -194,76 +116,18 @@ Decided: "every" tasks have no optional end (until a date, or a number of times)
 ## Smart list query language
 
 Search and smart lists share one small query language. A smart list is a saved query with a name.
-|
 
-Operator |
-
-Matches |
-
-Example |
-|
-
-`due:` |
-
-Due date or range |
-
-`due:today`, `due:tomorrow`, `due:"this week"`, `due:none` |
-|
-
-`overdue` |
-
-Incomplete and due before today |
-
-`overdue` |
-|
-
-`priority:` |
-
-Priority |
-
-`priority:1`, `priority:none` |
-|
-
-`tag:none` |
-
-Tasks with no tags |
-
-`tag:none` |
-|
-
-`tag:` |
-
-Tag |
-
-`tag:shopping` |
-|
-
-`completed` |
-
-Completed tasks (hidden by default) |
-
-`completed AND due:"last week"` |
-|
-
-`repeating` |
-
-Has a repeat rule |
-
-`repeating` |
-|
-
-`has:` |
-
-Has notes or subtasks |
-
-`has:notes` |
-|
-
-free text |
-
-Words in the name or notes |
-
-`window cleaner` |
+| Operator | Matches | Example |
+| --- | --- | --- |
+| due: | Due date or range | due:today, due:tomorrow, due:"this week", due:none |
+| overdue | Incomplete and due before today | overdue |
+| priority: | Priority | priority:1, priority:none |
+| tag:none | Tasks with no tags | tag:none |
+| tag: | Tag | tag:shopping |
+| completed | Completed tasks (hidden by default) | completed AND due:"last week" |
+| repeating | Has a repeat rule | repeating |
+| has: | Has notes or subtasks | has:notes |
+| free text | Words in the name or notes | window cleaner |
 
 Combine with `AND`, `OR`, `NOT` and brackets. Plain words next to each other mean `AND`.
 
@@ -287,48 +151,14 @@ Decided: "this week" means the next 7 days from today.
 ## Data model
 
 Five entities, stored with SwiftData and synced through CloudKit. CloudKit needs every relationship optional and has no unique constraints, so IDs are UUIDs and duplicates are merged in code.
-|
 
-Entity |
-
-Fields |
-
-Relationships |
-|
-
-Task |
-
-id, name, due (date, optional), hasDueTime, priority (0 to 3), completedAt, postponeCount, checklist (items with text and done), createdAt, modifiedAt |
-
-tags, notes, repeat rule |
-|
-
-Tag |
-
-id, name, colour, emoji (optional) |
-
-tasks |
-|
-
-Note |
-
-id, body, createdAt |
-
-task |
-|
-
-SmartList |
-
-id, name, query, sortOrder |
-
-none (the query is evaluated live) |
-|
-
-RepeatRule |
-
-kind (every or after), frequency, interval, weekdays, monthDay, setPosition |
-
-task |
+| Entity | Fields | Relationships |
+| --- | --- | --- |
+| Task | id, name, due (date, optional), hasDueTime, priority (0 to 3), completedAt, postponeCount, checklist (items with text and done), createdAt, modifiedAt | tags, notes, repeat rule |
+| Tag | id, name, colour, emoji (optional) | tasks |
+| Note | id, body, createdAt | task |
+| SmartList | id, name, query, sortOrder | none (the query is evaluated live) |
+| RepeatRule | kind (every or after), frequency, interval, weekdays, monthDay, setPosition | task |
 
 Subtasks are checklist items stored on the parent task, not separate tasks. Completed tasks are kept, not deleted.
 
@@ -345,90 +175,20 @@ The app looks plain and quiet: white cards on a light background, system font, o
 **Tag styles.** A Tags screen lets me edit each tag: rename it, pick a colour from the app palette below, and optionally pair it with one emoji. Chips show the emoji first, then the name, on the tag's colour, for example 🛒 shopping. The emoji is for display only: Smart Add, search and smart list queries use the plain name (`#shopping`, `tag:shopping`). A tag with no colour set shows grey.
 
 **Colour palette.** One palette for the whole app. Priorities and status use fixed entries, and every entry is available for tags. A tag chip uses its colour as text on a 15% tint of the same colour. Backgrounds, cards and body text use the standard iOS system colours, so light and dark mode work without extra design.
-|
 
-Colour |
-
-Hex |
-
-Fixed use |
-|
-
-Red |
-
-#E5484D |
-
-Priority 1, overdue dates |
-|
-
-Orange |
-
-#F07A2B |
-
-Priority 2 |
-|
-
-Amber |
-
-#E8B000 |
-
- |
-|
-
-Green |
-
-#3BA55C |
-
-Swipe-to-complete tick |
-|
-
-Teal |
-
-#12A5A0 |
-
-App accent: buttons, selection, links |
-|
-
-Blue |
-
-#3478F6 |
-
-Priority 3 |
-|
-
-Indigo |
-
-#5B5BD6 |
-
- |
-|
-
-Purple |
-
-#9B51E0 |
-
- |
-|
-
-Pink |
-
-#E0569B |
-
- |
-|
-
-Brown |
-
-#A07050 |
-
- |
-|
-
-Grey |
-
-#8E8E93 |
-
-Default tag colour |
+| Colour | Hex | Fixed use |
+| --- | --- | --- |
+| Red | #E5484D | Priority 1, overdue dates |
+| Orange | #F07A2B | Priority 2 |
+| Amber | #E8B000 |  |
+| Green | #3BA55C | Swipe-to-complete tick |
+| Teal | #12A5A0 | App accent: buttons, selection, links |
+| Blue | #3478F6 | Priority 3 |
+| Indigo | #5B5BD6 |  |
+| Purple | #9B51E0 |  |
+| Pink | #E0569B |  |
+| Brown | #A07050 |  |
+| Grey | #8E8E93 | Default tag colour |
 
 **App icon.** Option D, chosen: an original flat, front-on whippet face with a long narrow muzzle and folded rose ears. Two or three flat colours on a plain background, bold simple shapes, no gradients, readable at home-screen size. It is a new design, not modelled on RTM's cow logo or any other existing mark.
 
@@ -446,9 +206,13 @@ These rough screens cover every feature in this doc, with the same example tasks
 
 [Mock-up in the doc: mock-up · sidebar and tag editor]
 
+[Mock-up in the doc: mock-up · Tags list and editing a task's tags, checklist and notes]
+
 [Mock-up in the doc: mock-up · Due tomorrow and All tasks]
 
 [Mock-up in the doc: mock-up · search and Settings]
+
+[Mock-up in the doc: mock-up · saving and editing a smart list]
 
 [Mock-up in the doc: mock-up · app icon badge and completed-task log]
 
@@ -514,6 +278,35 @@ To confirm: how long a build installed this way keeps working before it needs re
 **Protecting my data.** Any change to how tasks are stored needs an automated test showing existing tasks survive the update. That test must pass before a preview build goes out.
 
 To confirm: that Xcode Cloud can send pull request builds to internal TestFlight, whether internal TestFlight builds skip App Review, how long each build lasts before it expires, and how TestFlight’s automatic updates setting behaves.
+
+## Decisions made while building
+
+These choices were made while building milestones 1 to 4. Where one differs from the plan above, the app follows this table.
+
+| Milestone | Area | Decision |
+| --- | --- | --- |
+| 1 | Core logic | The core logic lives in the app’s own code, not a separate Swift package. It has the same unit tests and is simpler to set up in Xcode. |
+| 2 | Two apps | Bundle IDs are eu.paulrobinson.rememberthewhippet and eu.paulrobinson.rememberthewhippet.preview. Home-screen names are RTW and RTW Preview. |
+| 2 | Two apps | RTW Preview keeps its data apart by using its own iCloud container, so it can never touch my real tasks. |
+| 2 | Data model | A task’s repeat rule and checklist are stored as JSON on the task, so their shape can grow without a data migration. |
+| 2 | Sync | Tasks sync when the app opens or comes to the front. There is no background sync yet. |
+| 2 | Builds | Pressing Run in Xcode installs the release build without the debugger, so the app runs at full speed. Tests still use the debug build. |
+| 2 | RTM import | RTM’s export is a JSON file. The import is in Settings. By default it brings in open tasks only (119 in my export). “Include completed tasks” adds the history (about 16,000 tasks). “Clear existing tasks first” is for the switch-over import. This answers the Completed history open decision. |
+| 2 | RTM import | RTM’s own Inbox and Sent lists don’t become tags; any other list does. Tags take the nearest palette colour. Notes go on the open task in their series. |
+| 2 | RTM import | Smart lists are translated into the query language, for example dueBefore:tomorrow becomes (due:today OR overdue). A repeat RTW can’t represent comes in without a repeat, and the import summary names it. |
+| 3 | Smart Add | Smart Add opens from + as a sheet at half height, so the list stays visible behind it. |
+| 3 | Smart Add | When a line holds tags that don’t exist yet, one question covers them all: Create and add, or Edit the line. |
+| 3 | Tags | The Tags screen opens from the sidebar (Tags › Edit tags), not from Settings. It shows how many open tasks use each tag. |
+| 3 | Tags | A tag name is one lower-case word and not just numbers. Renaming a tag to a name already in use is refused. Deleting a tag takes it off its tasks; the tasks stay. |
+| 3 | Tags | The emoji field keeps one emoji; typing another replaces it. |
+| 3 | Task detail | A task’s tags, checklist and notes are all edited on the task screen. See the mock-up of the Tags list and task editing. |
+| 3 | Swipe to complete | The Undo toast shows for about 4 seconds. |
+| 4 | Smart lists | Smart lists sit in the sidebar under the built-in views, each with its count. Each has Edit and Delete in its menu, and swiping one left in the sidebar deletes it. Deleting a smart list never touches tasks. |
+| 4 | Search | Search opens from the sidebar or the magnifying glass. It shows the number of matches, says when completed tasks are hidden, and explains a query it can’t read. Save as smart list asks for a name. |
+| 4 | Lists | Every list shows its task count under its title. |
+| 4 | Completed-task log | Dates in the CSV look like 2026-12-15 13:42, so Numbers and Excel read them as dates. Tags are separated by spaces. A row is written 6 seconds after a completion, once the Undo toast has gone. |
+| 4 | Completed-task log | Each app keeps its own folder choice on each device, so RTW Preview logs only if I pick a folder for it too. After a failed write, rows wait until the next completion or the next time the app opens. Stop logging in Settings turns it off. |
+| 4 | RTW Preview | The sample data includes the two smart lists from the mock-ups: Top priority and No due date. |
 
 ## Open decisions
 - 

@@ -25,6 +25,9 @@ enum SampleData {
     static func insert(into context: ModelContext, now: Date = .now) {
         let calendar = RTWCalendar.make()
         let today = calendar.startOfDay(for: now)
+        // The two smart lists from the sidebar mock-up.
+        context.insert(SmartList(name: "Top priority", query: "priority:1", sortOrder: 0))
+        context.insert(SmartList(name: "No due date", query: "due:none", sortOrder: 1))
         func day(_ offset: Int) -> DueDate {
             DueDate(date: calendar.adding(days: offset, to: today), hasTime: false)
         }

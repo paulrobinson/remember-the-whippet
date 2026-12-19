@@ -1,32 +1,65 @@
 import SwiftUI
 import SwiftData
 
-/// Shows one of the built-in views: Due today, Due tomorrow, Due this week or All tasks.
+/// One list of tasks: a built-in view, a smart list or search results.
 /// Swipe a card right to complete it; an Undo toast shows for a few seconds.
 struct TaskListView: View {
-    let view: BuiltInView
+    enum Kind: Equatable {
+        case builtIn(BuiltInView)
+        case smartList
+        case search
+    }
+
+    let title: String
+    let query: String
+    let kind: Kind
 
     @Query private var tasks: [TaskItem]
     @Environment(\.modelContext) private var context
     @Environment(AppClock.self) private var clock
+    @Environment(CompletionLogger.self) private var log
     @State private var showingAdd = false
     @State private var justCompleted: Completed?
+
+    init(view: BuiltInView) {
+        self.title = view.title
+        self.query = view.query
+        self.kind = .builtIn(view)
+    }
+
+    init(title: String, query: String, kind: Kind) {
+        self.title = title
+        self.query = query
+        self.kind = kind
+    }
+
+    private var groupsByDay: Bool {
+        if case .builtIn(let view) = kind { return view.groupsByDay }
+        return false
+    }
 
     var body: some View {
         let calendar = RTWCalendar.make()
         let now = clock.now
         let formatter = DueFormatter(calendar: calendar, now: now)
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let query = (try? QueryParser(calendar: calendar, now: now).parse(view.query)) ?? .all
-        let matching = QueryEvaluator(calendar: calendar, now: now).filter(tasks.map(\.snapshot), query)
+        let parsed = Result { try QueryParser(calendar: calendar, now: now).parse(query) }
+        let matching = (try? parsed.get()).map {
+            QueryEvaluator(calendar: calendar, now: now).filter(tasks.map(\.snapshot), $0)
+        } ?? []
 
         List {
+            if kind == .search {
+                searchStatus(parsed, count: matching.count)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if matching.isEmpty {
                 ContentUnavailableView(emptyTitle, systemImage: "checkmark.circle", description: Text(emptyDetail))
                     .padding(.top, 60)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-            } else if view.groupsByDay {
+            } else if groupsByDay {
                 ForEach(DayGrouper(calendar: calendar, now: now).groups(matching), id: \.kind) { group in
                     Section {
                         cards(group.tasks, byID, formatter)
@@ -45,7 +78,10 @@ struct TaskListView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .animation(.default, value: matching.map(\.id))
-        .navigationTitle(view.title)
+        .navigationTitle(title)
+        #if os(iOS)
+        .navigationSubtitle(matching.count == 1 ? "1 task" : "\(matching.count) tasks")
+        #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add task", systemImage: "plus") { showingAdd = true }
@@ -94,7 +130,7 @@ struct TaskListView: View {
     }
 
     private func complete(_ task: TaskItem) {
-        TaskActions(context: context).complete(task, now: clock.now)
+        TaskActions(context: context, log: log).complete(task, now: clock.now)
         withAnimation { justCompleted = Completed(taskID: task.id, name: task.name) }
     }
 
@@ -102,7 +138,7 @@ struct TaskListView: View {
         let id = completed.taskID
         let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == id })
         if let task = try? context.fetch(descriptor).first {
-            TaskActions(context: context).uncomplete(task, now: clock.now)
+            TaskActions(context: context, log: log).uncomplete(task, now: clock.now)
         }
         withAnimation { justCompleted = nil }
     }
@@ -115,17 +151,39 @@ struct TaskListView: View {
         }
     }
 
+    @ViewBuilder
+    private func searchStatus(_ parsed: Result<TaskQuery, Error>, count: Int) -> some View {
+        switch parsed {
+        case .failure(let error):
+            Label((error as? QueryError)?.message ?? "That query can't be read.", systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .foregroundStyle(Theme.overdue)
+        case .success:
+            let hidden = query.localizedCaseInsensitiveContains("completed") ? "" : " Completed tasks are hidden."
+            Text((count == 1 ? "1 match." : "\(count) matches.") + hidden)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var emptyTitle: String {
-        switch view {
-        case .dueToday: "Nothing due today"
-        case .dueTomorrow: "Nothing due tomorrow"
-        case .dueThisWeek: "Nothing due this week"
-        case .allTasks: "No tasks"
+        switch kind {
+        case .builtIn(.dueToday): "Nothing due today"
+        case .builtIn(.dueTomorrow): "Nothing due tomorrow"
+        case .builtIn(.dueThisWeek): "Nothing due this week"
+        case .builtIn(.allTasks): "No tasks"
+        case .smartList: "Nothing matches"
+        case .search: "No matches"
         }
     }
 
     private var emptyDetail: String {
-        view == .allTasks ? "Add a task with the + button." : "Enjoy the walk."
+        switch kind {
+        case .builtIn(.allTasks): "Add a task with the + button."
+        case .builtIn: "Enjoy the walk."
+        case .smartList: "Tasks show here when they match this smart list's query."
+        case .search: "Try tag:home, priority:1, due:\"this week\" or words from a task."
+        }
     }
 }
 

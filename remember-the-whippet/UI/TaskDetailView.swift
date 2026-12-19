@@ -23,10 +23,11 @@ struct TaskDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(AppClock.self) private var clock
+    @Environment(CompletionLogger.self) private var log
     @State private var repeatText = ""
     @State private var confirmingDelete = false
 
-    private var actions: TaskActions { TaskActions(context: context) }
+    private var actions: TaskActions { TaskActions(context: context, log: log) }
 
     var body: some View {
         let formatter = DueFormatter(calendar: RTWCalendar.make(), now: clock.now)

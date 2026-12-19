@@ -6,6 +6,8 @@ import SwiftData
 struct TaskActions {
     var context: ModelContext
     var calendar: Calendar = RTWCalendar.make()
+    /// Where completions are logged, if a log folder is set.
+    var log: CompletionLogger? = nil
 
     /// Marks a task done. For a repeating task, creates the next occurrence with the same
     /// name, priority, tags and rule, and the checklist copied with every tick cleared.
@@ -15,6 +17,7 @@ struct TaskActions {
         guard !task.isCompleted else { return nil }
         task.completedAt = now
         task.touch(now)
+        log?.record(task, now: now)
 
         guard let rule = task.repeatRule else { return nil }
         let next = TaskItem(name: task.name)
@@ -35,6 +38,7 @@ struct TaskActions {
         guard task.isCompleted else { return }
         task.completedAt = nil
         task.touch(now)
+        log?.cancel(task)
         let id = task.id
         let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.previousOccurrenceID == id })
         for spawned in (try? context.fetch(descriptor)) ?? [] where !spawned.isCompleted {
@@ -170,5 +174,46 @@ struct TaskActions {
     func remove(_ tag: Tag, from task: TaskItem) {
         task.tags?.removeAll { $0.id == tag.id }
         task.touch()
+    }
+
+    // MARK: - Smart lists
+
+    enum SmartListError: Error, Equatable {
+        case noName
+        case badQuery(String)
+    }
+
+    /// Checks a smart list's name and query; returns the cleaned name.
+    func checkSmartList(name: String, query: String, now: Date = .now) throws(SmartListError) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw .noName }
+        do {
+            _ = try QueryParser(calendar: calendar, now: now).parse(query)
+        } catch let error as QueryError {
+            throw .badQuery(error.message)
+        } catch {
+            throw .badQuery("That query can't be read.")
+        }
+        return trimmed
+    }
+
+    /// Saves a new smart list at the end of the sidebar.
+    @discardableResult
+    func addSmartList(name: String, query: String, now: Date = .now) throws(SmartListError) -> SmartList {
+        let cleaned = try checkSmartList(name: name, query: query, now: now)
+        let existing = (try? context.fetch(FetchDescriptor<SmartList>())) ?? []
+        let list = SmartList(name: cleaned, query: query.trimmingCharacters(in: .whitespacesAndNewlines),
+                             sortOrder: (existing.map(\.sortOrder).max() ?? -1) + 1)
+        context.insert(list)
+        return list
+    }
+
+    func update(_ list: SmartList, name: String, query: String, now: Date = .now) throws(SmartListError) {
+        list.name = try checkSmartList(name: name, query: query, now: now)
+        list.query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func delete(_ list: SmartList) {
+        context.delete(list)
     }
 }

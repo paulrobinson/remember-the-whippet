@@ -6,12 +6,15 @@ enum Route: Hashable {
     case task(UUID)
     case tags
     case tag(UUID)
+    case smartList(UUID)
+    case search
 }
 
 /// The sidebar sits underneath; the app opens straight onto Due today.
 struct RootView: View {
     @State private var path: [Route] = [.view(.dueToday)]
     @Environment(AppClock.self) private var clock
+    @Environment(CompletionLogger.self) private var log
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -27,12 +30,19 @@ struct RootView: View {
                         TagsView()
                     case .tag(let id):
                         EditTagLoader(id: id)
+                    case .smartList(let id):
+                        SmartListLoader(id: id)
+                    case .search:
+                        SearchView()
                     }
                 }
         }
         .tint(Theme.accent)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { clock.refresh() }
+            if phase == .active {
+                clock.refresh()
+                log.flush()
+            }
         }
     }
 }
@@ -40,6 +50,8 @@ struct RootView: View {
 struct SidebarView: View {
     @Query private var tasks: [TaskItem]
     @Query(sort: \Tag.name) private var tags: [Tag]
+    @Query(sort: \SmartList.sortOrder) private var smartLists: [SmartList]
+    @Environment(\.modelContext) private var context
     @Environment(AppClock.self) private var clock
     @State private var showingSettings = false
     @State private var showingAdd = false
@@ -60,6 +72,21 @@ struct SidebarView: View {
                     }
                 }
             }
+            Section("Smart lists") {
+                ForEach(smartLists) { list in
+                    let query = (try? parser.parse(list.query)).map { evaluator.filter(snapshots, $0).count }
+                    NavigationLink(value: Route.smartList(list.id)) {
+                        Label(list.name, systemImage: "line.3.horizontal.decrease.circle")
+                            .badge(query ?? 0)
+                    }
+                }
+                .onDelete { offsets in
+                    for index in offsets { TaskActions(context: context).delete(smartLists[index]) }
+                }
+                NavigationLink(value: Route.search) {
+                    Label(smartLists.isEmpty ? "Search to make a smart list" : "Search", systemImage: "magnifyingglass")
+                }
+            }
             Section("Tags") {
                 if !tags.isEmpty {
                     FlowRow(tags: tags)
@@ -73,6 +100,11 @@ struct SidebarView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add task", systemImage: "plus") { showingAdd = true }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink(value: Route.search) {
+                    Label("Search", systemImage: "magnifyingglass")
+                }
             }
             ToolbarItem(placement: .secondaryAction) {
                 Button("Settings", systemImage: "gearshape") { showingSettings = true }

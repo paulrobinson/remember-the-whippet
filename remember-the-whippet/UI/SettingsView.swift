@@ -16,6 +16,8 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                CompletionLogSection()
+
                 Section {
                     Toggle("Include completed tasks", isOn: $includeCompleted)
                     Toggle("Clear existing tasks first", isOn: $replaceExisting)
@@ -103,4 +105,44 @@ private struct ImportResult: Identifiable {
     let id = UUID()
     var title: String
     var message: String
+}
+
+/// Where completed tasks are logged: a folder I pick in iCloud Drive, one CSV per year.
+private struct CompletionLogSection: View {
+    @Environment(CompletionLogger.self) private var log
+    @Environment(AppClock.self) private var clock
+    @State private var choosing = false
+
+    var body: some View {
+        Section {
+            Button {
+                choosing = true
+            } label: {
+                LabeledContent("Folder") {
+                    Text(log.folderName ?? "Choose\u{2026}")
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result { log.chooseFolder(url) }
+            }
+            if log.isOn {
+                LabeledContent("File", value: log.currentFileName(now: clock.now))
+                LabeledContent("Waiting to write", value: log.waiting == 1 ? "1 row" : "\(log.waiting) rows")
+                if let error = log.lastError {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.overdue)
+                }
+                Button("Stop logging", role: .destructive) { log.stop() }
+            }
+        } header: {
+            Text("Completed-task log")
+        } footer: {
+            Text(log.isOn
+                 ? "Rows are written after the Undo window. If the folder can't be reached, they wait here."
+                 : "Pick a folder in iCloud Drive. Each completed task is then added to a CSV file there, one file per year.")
+        }
+        .onAppear { log.flush() }
+    }
 }
