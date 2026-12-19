@@ -81,4 +81,94 @@ struct TaskActions {
     func delete(_ task: TaskItem) {
         context.delete(task)
     }
+
+    // MARK: - Checklist and notes
+
+    /// Adds a checklist line; blank text is ignored.
+    func addChecklistItem(_ text: String, to task: TaskItem, now: Date = .now) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        task.checklist.append(ChecklistItem(text: trimmed))
+        task.touch(now)
+    }
+
+    func toggleChecklistItem(_ id: UUID, in task: TaskItem, now: Date = .now) {
+        var items = task.checklist
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].done.toggle()
+        task.checklist = items
+        task.touch(now)
+    }
+
+    func renameChecklistItem(_ id: UUID, to text: String, in task: TaskItem, now: Date = .now) {
+        var items = task.checklist
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            items.remove(at: index)
+        } else {
+            items[index].text = trimmed
+        }
+        task.checklist = items
+        task.touch(now)
+    }
+
+    func removeChecklistItems(_ ids: Set<UUID>, from task: TaskItem, now: Date = .now) {
+        task.checklist = task.checklist.filter { !ids.contains($0.id) }
+        task.touch(now)
+    }
+
+    /// Adds a note; blank text is ignored.
+    @discardableResult
+    func addNote(_ body: String, to task: TaskItem, now: Date = .now) -> Note? {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let note = Note(body: trimmed, createdAt: now)
+        context.insert(note)
+        note.task = task
+        task.touch(now)
+        return note
+    }
+
+    func deleteNote(_ note: Note, now: Date = .now) {
+        note.task?.touch(now)
+        context.delete(note)
+    }
+
+    // MARK: - Tags
+
+    enum TagError: Error, Equatable {
+        case invalid
+        case taken
+    }
+
+    /// Renames a tag. The name follows Smart Add's rules and must not belong to another tag.
+    func rename(_ tag: Tag, to raw: String) throws(TagError) {
+        guard let name = TagName.normalised(raw) else { throw .invalid }
+        guard name != tag.name else { return }
+        let descriptor = FetchDescriptor<Tag>(predicate: #Predicate { $0.name == name })
+        if let existing = try? context.fetch(descriptor), !existing.isEmpty { throw .taken }
+        tag.name = name
+        for task in tag.tasks ?? [] { task.touch() }
+    }
+
+    /// Removes a tag from every task and deletes it. The tasks stay.
+    func delete(_ tag: Tag) {
+        for task in tag.tasks ?? [] {
+            task.tags?.removeAll { $0.id == tag.id }
+            task.touch()
+        }
+        context.delete(tag)
+    }
+
+    func add(_ tag: Tag, to task: TaskItem) {
+        guard !(task.tags ?? []).contains(where: { $0.id == tag.id }) else { return }
+        task.tags = (task.tags ?? []) + [tag]
+        task.touch()
+    }
+
+    func remove(_ tag: Tag, from task: TaskItem) {
+        task.tags?.removeAll { $0.id == tag.id }
+        task.touch()
+    }
 }

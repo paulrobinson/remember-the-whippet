@@ -4,6 +4,8 @@ import SwiftData
 enum Route: Hashable {
     case view(BuiltInView)
     case task(UUID)
+    case tags
+    case tag(UUID)
 }
 
 /// The sidebar sits underneath; the app opens straight onto Due today.
@@ -21,6 +23,10 @@ struct RootView: View {
                         TaskListView(view: view)
                     case .task(let id):
                         TaskDetailLoader(id: id)
+                    case .tags:
+                        TagsView()
+                    case .tag(let id):
+                        EditTagLoader(id: id)
                     }
                 }
         }
@@ -54,9 +60,12 @@ struct SidebarView: View {
                     }
                 }
             }
-            if !tags.isEmpty {
-                Section("Tags") {
+            Section("Tags") {
+                if !tags.isEmpty {
                     FlowRow(tags: tags)
+                }
+                NavigationLink(value: Route.tags) {
+                    Label("Edit tags", systemImage: "tag")
                 }
             }
         }

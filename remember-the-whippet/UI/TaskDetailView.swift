@@ -72,44 +72,11 @@ struct TaskDetailView: View {
                 }
             }
 
-            let tags = task.sortedTags
-            if !tags.isEmpty {
-                Section("Tags") {
-                    FlowLayout(spacing: 6) {
-                        ForEach(tags) { TagChip(tag: $0) }
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
+            TagsSection(task: task, actions: actions)
 
-            let checklist = task.checklist
-            if !checklist.isEmpty {
-                Section("Checklist \(checklist.filter(\.done).count)/\(checklist.count)") {
-                    ForEach(checklist) { item in
-                        Button {
-                            toggle(item)
-                        } label: {
-                            Label(item.text, systemImage: item.done ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(item.done ? .secondary : .primary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            ChecklistSection(task: task, actions: actions)
 
-            let notes = task.sortedNotes
-            if !notes.isEmpty {
-                Section("Notes") {
-                    ForEach(notes) { note in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(note.body)
-                            Text(note.createdAt, format: .dateTime.day().month().year())
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
+            NotesSection(task: task, actions: actions, now: clock.now)
 
             Section {
                 if task.isCompleted {
@@ -194,14 +161,6 @@ struct TaskDetailView: View {
         } else if let rule = RepeatRuleParser.parse(text) {
             task.repeatRule = rule
         }
-        task.touch()
-    }
-
-    private func toggle(_ item: ChecklistItem) {
-        var items = task.checklist
-        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[index].done.toggle()
-        task.checklist = items
         task.touch()
     }
 }
