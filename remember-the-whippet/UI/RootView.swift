@@ -20,6 +20,7 @@ struct RootView: View {
     @Environment(AppClock.self) private var clock
     @Environment(SheetSync.self) private var sheet
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -44,15 +45,22 @@ struct RootView: View {
                 }
         }
         .tint(Theme.accent)
+        .task { await followMidnight() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             sheet.scheduleSync()
+            Task { await BadgeKeeper.shared.update(context) }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 clock.refresh()
-                Task { await sheet.refresh() }
+                mergeDuplicates()
+                Task {
+                    await BadgeKeeper.shared.update(context)
+                    await sheet.refresh()
+                }
             case .background:
+                Task { await BadgeKeeper.shared.update(context) }
                 syncBeforeSuspending()
             default:
                 break
@@ -62,6 +70,27 @@ struct RootView: View {
 }
 
 extension RootView {
+    /// Copies made by iCloud sync (the same tag, task or smart list twice) become one.
+    func mergeDuplicates() {
+        do {
+            try DuplicateMerger(context: context).run()
+        } catch {
+            print("Merging duplicates failed: \(error)")
+        }
+    }
+
+    /// While the app stays open past midnight, moves the lists and the badge on to the new day.
+    func followMidnight() async {
+        let calendar = RTWCalendar.make()
+        while !Task.isCancelled {
+            let midnight = calendar.adding(days: 1, to: calendar.startOfDay(for: .now))
+            try? await Task.sleep(for: .seconds(max(1, midnight.timeIntervalSinceNow + 1)))
+            guard !Task.isCancelled else { return }
+            clock.refresh()
+            await BadgeKeeper.shared.update(context)
+        }
+    }
+
     /// Leaving the app: sync straight away, asking iOS for a little time to finish.
     func syncBeforeSuspending() {
         #if os(iOS)

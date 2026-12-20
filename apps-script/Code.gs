@@ -139,7 +139,13 @@ function inbox_() {
       s.getRange(i + 2, 5).setNumberFormat('@').setValue(id);
     }
     if (!status) s.getRange(i + 2, 3).setValue('new');
-    rows.push({ id: id, line: line });
+    // When Claude added the row, so the app can count ^tomorrow and similar from then.
+    // A typed "yyyy-MM-dd HH:mm" may have become a date in the sheet; send that with its offset.
+    const a = r[0];
+    const added = a instanceof Date
+      ? Utilities.formatDate(a, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ssXXX")
+      : String(a).trim();
+    rows.push({ id: id, line: line, added: added });
   });
   return { ok: true, rows: rows };
 }

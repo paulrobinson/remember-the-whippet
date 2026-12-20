@@ -214,7 +214,13 @@ final class SheetSync: CompletionRecording {
             let actions = TaskActions(context: context, calendar: calendar)
             var added = 0
             for row in rows where !known.contains(row.id) {
-                guard let task = actions.add(line: row.line, now: now) else { continue }
+                // Dates like ^tomorrow count from when Claude added the row, not from now.
+                let addedAt = Self.addedTime(row.added, calendar: calendar).map { min($0, now) } ?? now
+                guard let task = actions.add(line: row.line, now: addedAt) else { continue }
+                if task.due == nil {
+                    // A line with no due date is due on the day Claude added it.
+                    task.due = DueDate(date: calendar.startOfDay(for: addedAt), hasTime: false)
+                }
                 task.inInbox = true
                 task.inboxRowID = row.id
                 added += 1
@@ -283,6 +289,25 @@ final class SheetSync: CompletionRecording {
     struct InboxRow: Decodable, Equatable {
         var id: String
         var line: String
+        /// When Claude added the row: an ISO 8601 time, or the sheet's "yyyy-MM-dd HH:mm" text in UK time.
+        /// Missing from scripts deployed before this was added.
+        var added: String?
+    }
+
+    /// Reads an Inbox row's Added time. Nil when it's missing or can't be read.
+    nonisolated static func addedTime(_ text: String?, calendar: Calendar) -> Date? {
+        guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime]
+        if let date = iso.date(from: text) { return date }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        for format in ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: text) { return date }
+        }
+        return nil
     }
 
     private struct InboxReply: Decodable {
