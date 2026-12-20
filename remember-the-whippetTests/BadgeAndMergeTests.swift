@@ -161,3 +161,59 @@ struct DuplicateMergerTests {
         #expect(try fetch(SmartList.self).map(\.name).sorted() == ["No due date", "Top priority"])
     }
 }
+
+@MainActor
+struct RepeatDuplicatesTests {
+    let container = Store.inMemory()
+    var context: ModelContext { container.mainContext }
+    var actions: TaskActions { TaskActions(context: context, calendar: Fixtures.calendar) }
+
+    private func open() throws -> [TaskItem] {
+        try context.fetch(FetchDescriptor<TaskItem>()).filter { !$0.isCompleted }
+    }
+
+    /// Like the RTM export: three open copies of one weekly task, one already done this week.
+    @Test func keepingOneCopyMergesTheOthers() throws {
+        let a = try #require(actions.add(line: "Discuss Finances ^19 dec #claire *every week", now: Fixtures.now))
+        let b = try #require(actions.add(line: "Discuss finances ^26 dec *every week", now: Fixtures.now))
+        let c = try #require(actions.add(line: "Discuss Finances ^26 dec *every week", now: Fixtures.now))
+        actions.addNote("Pension letter", to: c, now: Fixtures.now)
+        _ = try #require(actions.add(line: "Discuss Finances ^26 dec *every month", now: Fixtures.now))  // another rule: not a copy
+        _ = try #require(actions.add(line: "Water plants ^today *every week", now: Fixtures.now))
+        try context.save()
+
+        let finder = RepeatDuplicates(context: context)
+        let groups = finder.groups()
+        #expect(groups.count == 1)
+        let group = try #require(groups.first)
+        #expect(group.copies.first?.id == a.id)
+        #expect(Set(group.copies.map(\.id)) == [a.id, b.id, c.id])
+
+        try finder.keep(b, from: group, now: Fixtures.now)
+        #expect(finder.groups().isEmpty)
+        #expect(try open().count == 3)
+        #expect(b.notes?.map(\.body) == ["Pension letter"])
+        #expect(b.tags?.map(\.name) == ["claire"])
+    }
+
+    @Test func completingDoesNotAddACopyThatIsAlreadyThere() throws {
+        // Two separate "after" tasks, both completed: the second finds the first's next copy.
+        let first = try #require(actions.add(line: "Nizerol ^17 dec 2026 *after 4 days", now: Fixtures.now))
+        let second = try #require(actions.add(line: "Nizerol ^7 oct 2026 *after 4 days", now: Fixtures.now))
+        #expect(actions.complete(first, now: Fixtures.now) != nil)
+        #expect(actions.complete(second, now: Fixtures.now) == nil)
+        #expect(try open().count == 1)
+
+        // A weekly task whose next copy already exists from RTM.
+        let now = try #require(actions.add(line: "Weekly financial review ^19 dec *every week", now: Fixtures.now))
+        _ = try #require(actions.add(line: "Weekly financial review ^26 dec *every week", now: Fixtures.now))
+        #expect(actions.complete(now, now: Fixtures.now) == nil)
+        #expect(try open().filter { $0.name == "Weekly financial review" }.count == 1)
+
+        // An older copy that's still open doesn't stop the next one being made.
+        let stale = try #require(actions.add(line: "Charge laptop ^5 dec 2026 *every sat", now: Fixtures.now))
+        let current = try #require(actions.add(line: "Charge laptop ^19 dec *every sat", now: Fixtures.now))
+        #expect(actions.complete(current, now: Fixtures.now) != nil)
+        #expect(!stale.isCompleted)
+    }
+}

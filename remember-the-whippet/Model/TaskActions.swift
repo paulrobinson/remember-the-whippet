@@ -20,17 +20,34 @@ struct TaskActions {
         log?.record(task, now: now)
 
         guard let rule = task.repeatRule else { return nil }
+        let nextDue = RepeatScheduler(calendar: calendar).nextDue(current: task.due, completedAt: now, rule: rule)
+        // An open copy of this task already waiting at or after the next date is the next one.
+        if hasOpenCopy(of: task, rule: rule, dueOnOrAfter: nextDue) { return nil }
         let next = TaskItem(name: task.name)
         next.priority = task.priority
         next.repeatRule = rule
         next.checklist = task.checklist.map { ChecklistItem(text: $0.text) }
-        next.due = RepeatScheduler(calendar: calendar).nextDue(current: task.due, completedAt: now, rule: rule)
+        next.due = nextDue
         next.previousOccurrenceID = task.id
         next.createdAt = now
         next.touch(now)
         context.insert(next)
         next.tags = task.tags
         return next
+    }
+
+    /// Whether another open copy of a repeating task (same name and rule) is due on or after `due`.
+    private func hasOpenCopy(of task: TaskItem, rule: RepeatRule, dueOnOrAfter due: DueDate?) -> Bool {
+        let id = task.id
+        let descriptor = FetchDescriptor<TaskItem>(
+            predicate: #Predicate { $0.completedAt == nil && !$0.inInbox && $0.repeatRuleData != nil && $0.id != id })
+        let name = RepeatDuplicates.matchName(task.name)
+        let from = due.map { calendar.startOfDay(for: $0.date) }
+        return ((try? context.fetch(descriptor)) ?? []).contains { copy in
+            guard RepeatDuplicates.matchName(copy.name) == name, copy.repeatRule == rule else { return false }
+            guard let from, let copyDue = copy.dueDate else { return true }
+            return copyDue >= from
+        }
     }
 
     /// Undoes a completion, removing the next occurrence it created.

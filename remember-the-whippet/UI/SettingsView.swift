@@ -40,6 +40,18 @@ struct SettingsView: View {
                     Text("Pick the JSON file from RTM's Export. Tasks already imported are skipped. Clearing first deletes every task, tag, note and smart list in this app.")
                 }
 
+                Section {
+                    NavigationLink {
+                        RepeatDuplicatesView()
+                    } label: {
+                        Label("Repeating duplicates", systemImage: "square.on.square")
+                    }
+                } header: {
+                    Text("Tidy up")
+                } footer: {
+                    Text("Repeating tasks with more than one open copy. Pick the copy to keep.")
+                }
+
                 if Store.isPreviewApp {
                     Section {
                         Button("Reset sample tasks", systemImage: "arrow.counterclockwise", role: .destructive) {
