@@ -4,26 +4,11 @@ import Testing
 @testable import remember_the_whippet
 
 struct CompletionLogTests {
-    let calendar = Fixtures.calendar
-
-    private func entry(_ name: String, completed: Date, ready: Date? = nil, id: UUID = UUID()) -> CompletionLogEntry {
+    private func entry(_ name: String, completed: Date, id: UUID = UUID()) -> CompletionLogEntry {
         CompletionLogEntry(taskID: id, completedAt: completed, name: name,
                            dueDate: Fixtures.date(2026, 12, 15), dueHasTime: false, priority: 1,
                            tags: ["home", "money"], repeatSummary: "Every month",
-                           readyAt: ready ?? completed.addingTimeInterval(CompletionLogQueue.undoWindow))
-    }
-
-    @Test func csvLine() {
-        let row = entry("Pay window cleaner", completed: Fixtures.date(2026, 12, 15, 13, 42))
-        #expect(CompletionLogCSV.line(row, calendar: calendar)
-                == "2026-12-15 13:42,Pay window cleaner,2026-12-15,1,home money,Every month")
-        #expect(CompletionLogCSV.fileName(year: 2026) == "Completed 2026.csv")
-    }
-
-    @Test func csvEscapesCommasAndQuotes() {
-        #expect(CompletionLogCSV.escape("Milk, eggs") == "\"Milk, eggs\"")
-        #expect(CompletionLogCSV.escape("Say \"hi\"") == "\"Say \"\"hi\"\"\"")
-        #expect(CompletionLogCSV.escape("plain") == "plain")
+                           readyAt: completed.addingTimeInterval(CompletionLogQueue.undoWindow))
     }
 
     @Test func undoKeepsARowOutOfTheLog() {
@@ -40,36 +25,12 @@ struct CompletionLogTests {
         #expect(queue.entries.isEmpty)
     }
 
-    @Test func appendsByYearWithOneHeader() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-
-        try CompletionLogCSV.append([entry("First", completed: Fixtures.date(2026, 12, 30, 9))], to: folder, calendar: calendar)
-        try CompletionLogCSV.append([entry("Second", completed: Fixtures.date(2026, 12, 31, 9)),
-                                     entry("New year", completed: Fixtures.date(2027, 1, 1, 9))], to: folder, calendar: calendar)
-
-        let y2026 = try String(contentsOf: folder.appendingPathComponent("Completed 2026.csv"), encoding: .utf8)
-        let lines2026 = y2026.split(separator: "\n").map(String.init)
-        #expect(lines2026.count == 3)
-        #expect(lines2026.first == CompletionLogCSV.header)
-        #expect(lines2026[1].contains("First"))
-        #expect(lines2026[2].contains("Second"))
-
-        let y2027 = try String(contentsOf: folder.appendingPathComponent("Completed 2027.csv"), encoding: .utf8)
-        #expect(y2027.split(separator: "\n").count == 2)
-    }
-
-    @MainActor
-    @Test func nothingIsLoggedBeforeAFolderIsChosen() throws {
-        let defaults = try #require(UserDefaults(suiteName: "rtw-tests-\(UUID().uuidString)"))
-        let logger = CompletionLogger(defaults: defaults, calendar: calendar)
-        let container = Store.inMemory()
-        let actions = TaskActions(context: container.mainContext, calendar: calendar, log: logger)
-        let task = try #require(actions.add(line: "Buy dog food", now: Fixtures.now))
-        actions.complete(task, now: Fixtures.now)
-        #expect(!logger.isOn)
-        #expect(logger.waiting == 0)
+    @Test func completedRowsReadPlainly() {
+        let row = entry("Pay window cleaner", completed: Fixtures.date(2026, 12, 15, 13, 42))
+        let table = SheetLayout(calendar: Fixtures.calendar).completed([row])
+        #expect(table.header == SheetLayout.completedHeader)
+        #expect(table.rows[0].dropLast() == ["2026-12-15 13:42", "Pay window cleaner", "2026-12-15", "1", "home money", "Every month"])
+        #expect(table.rows[0].last == row.rowID)
     }
 }
 

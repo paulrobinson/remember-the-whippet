@@ -1,5 +1,8 @@
 import SwiftUI
 import SwiftData
+#if os(iOS)
+import UIKit
+#endif
 
 enum Route: Hashable {
     case view(BuiltInView)
@@ -8,13 +11,14 @@ enum Route: Hashable {
     case tag(UUID)
     case smartList(UUID)
     case search
+    case inbox
 }
 
 /// The sidebar sits underneath; the app opens straight onto Due today.
 struct RootView: View {
     @State private var path: [Route] = [.view(.dueToday)]
     @Environment(AppClock.self) private var clock
-    @Environment(CompletionLogger.self) private var log
+    @Environment(SheetSync.self) private var sheet
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -34,21 +38,47 @@ struct RootView: View {
                         SmartListLoader(id: id)
                     case .search:
                         SearchView()
+                    case .inbox:
+                        InboxView()
                     }
                 }
         }
         .tint(Theme.accent)
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
+            sheet.scheduleSync()
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+            switch phase {
+            case .active:
                 clock.refresh()
-                log.flush()
+                Task { await sheet.refresh() }
+            case .background:
+                syncBeforeSuspending()
+            default:
+                break
             }
         }
     }
 }
 
+extension RootView {
+    /// Leaving the app: sync straight away, asking iOS for a little time to finish.
+    func syncBeforeSuspending() {
+        #if os(iOS)
+        let id = UIApplication.shared.beginBackgroundTask(withName: "Sync to sheet")
+        Task {
+            await sheet.syncNow()
+            UIApplication.shared.endBackgroundTask(id)
+        }
+        #else
+        Task { await sheet.syncNow() }
+        #endif
+    }
+}
+
 struct SidebarView: View {
-    @Query private var tasks: [TaskItem]
+    @Query(filter: #Predicate<TaskItem> { !$0.inInbox }) private var tasks: [TaskItem]
+    @Query(filter: #Predicate<TaskItem> { $0.inInbox }) private var inbox: [TaskItem]
     @Query(sort: \Tag.name) private var tags: [Tag]
     @Query(sort: \SmartList.sortOrder) private var smartLists: [SmartList]
     @Environment(\.modelContext) private var context
@@ -63,6 +93,14 @@ struct SidebarView: View {
         let evaluator = QueryEvaluator(calendar: calendar, now: clock.now)
 
         List {
+            if !inbox.isEmpty {
+                Section {
+                    NavigationLink(value: Route.inbox) {
+                        Label("Inbox", systemImage: "tray.and.arrow.down")
+                            .badge(inbox.count)
+                    }
+                }
+            }
             Section("Views") {
                 ForEach(BuiltInView.allCases, id: \.self) { view in
                     let query = (try? parser.parse(view.query)) ?? .all

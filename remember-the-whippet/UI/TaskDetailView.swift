@@ -23,15 +23,23 @@ struct TaskDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(AppClock.self) private var clock
-    @Environment(CompletionLogger.self) private var log
+    @Environment(SheetSync.self) private var sheet
     @State private var repeatText = ""
     @State private var confirmingDelete = false
 
-    private var actions: TaskActions { TaskActions(context: context, log: log) }
+    private var actions: TaskActions { TaskActions(context: context, log: sheet) }
 
     var body: some View {
         let formatter = DueFormatter(calendar: RTWCalendar.make(), now: clock.now)
         Form {
+            if task.inInbox {
+                Section {
+                    Button("Confirm", systemImage: "checkmark.circle") { actions.confirm(task) }
+                        .tint(Theme.complete)
+                } footer: {
+                    Text("Claude added this. It stays in the Inbox, out of your lists, until you confirm it.")
+                }
+            }
             Section {
                 TextField("Task name", text: $task.name, axis: .vertical)
                     .font(.title3)
@@ -106,7 +114,7 @@ struct TaskDetailView: View {
                 }
             }
         }
-        .navigationTitle(task.isCompleted ? "Completed" : "Task")
+        .navigationTitle(task.inInbox ? "Inbox" : (task.isCompleted ? "Completed" : "Task"))
         .onAppear { repeatText = task.repeatRule.map(\.summary).map { $0.lowercased() } ?? "" }
         .confirmationDialog("Delete this task?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {

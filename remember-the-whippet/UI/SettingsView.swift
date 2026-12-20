@@ -16,7 +16,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                CompletionLogSection()
+                SheetSection()
 
                 Section {
                     Toggle("Include completed tasks", isOn: $includeCompleted)
@@ -107,42 +107,89 @@ private struct ImportResult: Identifiable {
     var message: String
 }
 
-/// Where completed tasks are logged: a folder I pick in iCloud Drive, one CSV per year.
-private struct CompletionLogSection: View {
-    @Environment(CompletionLogger.self) private var log
-    @Environment(AppClock.self) private var clock
-    @State private var choosing = false
+/// The Google Sheet in Tilly's Drive: backup, Claude's view of my tasks, the Inbox and the completed-task log.
+private struct SheetSection: View {
+    @Environment(SheetSync.self) private var sheet
+    @State private var address = ""
+    @State private var key = ""
+    @State private var confirmingRestore = false
+    @State private var restoreResult: String?
 
     var body: some View {
         Section {
-            Button {
-                choosing = true
-            } label: {
-                LabeledContent("Folder") {
-                    Text(log.folderName ?? "Choose\u{2026}")
-                        .foregroundStyle(Theme.accent)
+            TextField("Web address", text: $address, prompt: Text("https://script.google.com/macros/s/\u{2026}/exec"))
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+                .onSubmit { sheet.setWebAddress(address) }
+            SecureField(sheet.hasKey ? "Secret key (saved)" : "Secret key", text: $key)
+                .onSubmit {
+                    sheet.setKey(key)
+                    key = ""
                 }
-            }
-            .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result { log.chooseFolder(url) }
-            }
-            if log.isOn {
-                LabeledContent("File", value: log.currentFileName(now: clock.now))
-                LabeledContent("Waiting to write", value: log.waiting == 1 ? "1 row" : "\(log.waiting) rows")
-                if let error = log.lastError {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.overdue)
+            if sheet.isSetUp {
+                LabeledContent("Last sync") {
+                    if sheet.isBusy {
+                        ProgressView()
+                    } else {
+                        Text(sheet.lastSync.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Not yet")
+                    }
                 }
-                Button("Stop logging", role: .destructive) { log.stop() }
+                LabeledContent("Completions waiting", value: "\(sheet.waiting)")
+                Button("Sync now", systemImage: "arrow.triangle.2.circlepath") {
+                    Task { await sheet.refresh() }
+                }
+                .disabled(sheet.isBusy)
+                Button("Restore from sheet", systemImage: "arrow.counterclockwise", role: .destructive) {
+                    confirmingRestore = true
+                }
+                .disabled(sheet.isBusy)
+            }
+            if let error = sheet.lastError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.overdue)
             }
         } header: {
-            Text("Completed-task log")
+            Text("Google Sheet")
         } footer: {
-            Text(log.isOn
-                 ? "Rows are written after the Undo window. If the folder can't be reached, they wait here."
-                 : "Pick a folder in iCloud Drive. Each completed task is then added to a CSV file there, one file per year.")
+            Text(footer)
         }
-        .onAppear { log.flush() }
+        .onAppear { address = sheet.webAddress }
+        .onDisappear {
+            if address != sheet.webAddress { sheet.setWebAddress(address) }
+            if !key.isEmpty { sheet.setKey(key) }
+        }
+        .confirmationDialog("Replace everything in the app with the sheet\u{2019}s copy?",
+                            isPresented: $confirmingRestore, titleVisibility: .visible) {
+            Button("Restore", role: .destructive) {
+                Task {
+                    do {
+                        let summary = try await sheet.restore()
+                        restoreResult = "Restored \(summary.tasks) tasks, \(summary.tags) tags and \(summary.smartLists) smart lists."
+                            + (summary.skipped > 0 ? " \(summary.skipped) rows couldn\u{2019}t be read and were left out." : "")
+                    } catch {
+                        restoreResult = "Restore failed: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) Nothing was changed."
+                    }
+                }
+            }
+        } message: {
+            Text("Tasks, tags, notes and smart lists in the app are deleted first. Anything since the last sync is lost.")
+        }
+        .alert("Restore", isPresented: Binding(get: { restoreResult != nil }, set: { if !$0 { restoreResult = nil } })) {
+            Button("OK") { restoreResult = nil }
+        } message: {
+            Text(restoreResult ?? "")
+        }
+    }
+
+    private var footer: String {
+        var text = "Holds a full copy of your tasks, the Completed log and Claude\u{2019}s Inbox. Paste the script\u{2019}s web address and key, then press Return."
+        if Store.isPreviewApp {
+            text += " This is RTW Preview: use a different sheet from the real app, or its sample tasks will replace your real copy."
+        }
+        return text
     }
 }

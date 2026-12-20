@@ -6,8 +6,8 @@ import SwiftData
 struct TaskActions {
     var context: ModelContext
     var calendar: Calendar = RTWCalendar.make()
-    /// Where completions are logged, if a log folder is set.
-    var log: CompletionLogger? = nil
+    /// Where completions are logged (the Google Sheet's Completed tab).
+    var log: (any CompletionRecording)? = nil
 
     /// Marks a task done. For a repeating task, creates the next occurrence with the same
     /// name, priority, tags and rule, and the checklist copied with every tick cleared.
@@ -215,5 +215,17 @@ struct TaskActions {
 
     func delete(_ list: SmartList) {
         context.delete(list)
+    }
+
+    // MARK: - Inbox
+
+    /// Moves a task Claude added into my tasks.
+    func confirm(_ task: TaskItem, now: Date = .now) {
+        task.inInbox = false
+        task.touch(now)
+    }
+
+    func confirmAll(_ tasks: [TaskItem], now: Date = .now) {
+        for task in tasks where task.inInbox { confirm(task, now: now) }
     }
 }

@@ -32,6 +32,10 @@ final class TaskItem {
     var previousOccurrenceID: UUID?
     /// The RTM task id for tasks that came from the importer, so a re-import doesn't duplicate them.
     var rtmID: String?
+    /// Added by Claude through the Google Sheet and not yet confirmed. Kept out of every view and count.
+    var inInbox: Bool = false
+    /// The Inbox row in the sheet this task came from, so a row is never collected twice.
+    var inboxRowID: String?
 
     @Relationship(deleteRule: .nullify, inverse: \Tag.tasks) var tags: [Tag]? = []
     @Relationship(deleteRule: .cascade, inverse: \Note.task) var notes: [Note]? = []

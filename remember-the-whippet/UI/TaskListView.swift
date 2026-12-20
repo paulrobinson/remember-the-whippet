@@ -14,10 +14,11 @@ struct TaskListView: View {
     let query: String
     let kind: Kind
 
-    @Query private var tasks: [TaskItem]
+    @Query(filter: #Predicate<TaskItem> { !$0.inInbox }) private var tasks: [TaskItem]
+    @Query(filter: #Predicate<TaskItem> { $0.inInbox }, sort: \TaskItem.createdAt) private var inbox: [TaskItem]
     @Environment(\.modelContext) private var context
     @Environment(AppClock.self) private var clock
-    @Environment(CompletionLogger.self) private var log
+    @Environment(SheetSync.self) private var sheet
     @State private var showingAdd = false
     @State private var justCompleted: Completed?
 
@@ -49,6 +50,9 @@ struct TaskListView: View {
         } ?? []
 
         List {
+            if kind == .builtIn(.dueToday), !inbox.isEmpty {
+                InboxSection(tasks: inbox, formatter: formatter)
+            }
             if kind == .search {
                 searchStatus(parsed, count: matching.count)
                     .listRowBackground(Color.clear)
@@ -75,6 +79,7 @@ struct TaskListView: View {
             }
         }
         .listStyle(.plain)
+        .refreshable { await sheet.refresh() }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .animation(.default, value: matching.map(\.id))
@@ -130,7 +135,7 @@ struct TaskListView: View {
     }
 
     private func complete(_ task: TaskItem) {
-        TaskActions(context: context, log: log).complete(task, now: clock.now)
+        TaskActions(context: context, log: sheet).complete(task, now: clock.now)
         withAnimation { justCompleted = Completed(taskID: task.id, name: task.name) }
     }
 
@@ -138,7 +143,7 @@ struct TaskListView: View {
         let id = completed.taskID
         let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == id })
         if let task = try? context.fetch(descriptor).first {
-            TaskActions(context: context, log: log).uncomplete(task, now: clock.now)
+            TaskActions(context: context, log: sheet).uncomplete(task, now: clock.now)
         }
         withAnimation { justCompleted = nil }
     }

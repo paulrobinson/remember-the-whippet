@@ -24,11 +24,11 @@ These seven features cover everything I use in RTM today.
 | Repeating tasks | Fixed schedule ("every") or relative to completion ("after"). Completing a task creates the next one. |
 | Subtasks and notes | Subtasks are a simple checklist on the parent task: each item is a line of text with a tick, with no due date, priority or tags of its own. The task list shows checklist progress on the task’s card, such as 3/7. Any number of notes per task. |
 | Smart lists and search | Saved queries shown like lists, plus a search bar using the same query language. |
-| Completed-task log | Every completed task is appended to a log file in a folder I choose in iCloud Drive. |
+| Completed-task log | Every completed task is added to the Completed tab of my Google Sheet. |
 
 **App icon badge.** The red badge on the app icon shows how many incomplete tasks are due today or overdue, the same count as the Due today list. This needs badge permission only, with no alerts or sounds. The badge updates whenever a task changes. To roll over at midnight while the app is closed, the app schedules a silent local notification for 00:00 that carries only the new day's count (tasks due that day plus everything still overdue). I believe that works on current iOS, but it needs testing.
 
-**Completed-task log.** In Settings I pick a folder in iCloud Drive with the standard iOS folder picker. The app remembers that folder and appends a row to a CSV file there each time a task is completed, with one file per year (`Completed 2026.csv`). Each row holds the completion date and time, task name, due date, priority, tags (plain names) and repeat rule. A row is only written once the Undo window has passed, so an undone completion never reaches the log. If the folder is unreachable, for example when offline, rows queue in the app and are written once it is back. Completions before a folder is chosen are not logged. CSV is my default pick so the file opens in Numbers or Excel; it can be another format. I believe this folder access survives app restarts on current iOS, but it needs testing.
+**Completed-task log.** Each completion is added as a row to the Completed tab of the Google Sheet (see Google Sheet: backup, Claude’s view and Inbox). Each row holds the completion date and time, task name, due date, priority, tags (plain names) and repeat rule. A row is only sent once the Undo window has passed, so an undone completion never reaches the log. If the sheet can’t be reached, for example when offline, rows wait in the app and are sent once it is back. This replaces the CSV files in an iCloud Drive folder.
 
 ## Features left out
 
@@ -100,7 +100,7 @@ There are two kinds of repeat. When a repeating task is completed, the app creat
 Rules:
 - 
 
-An overdue "every" task moves to the next date after its old due date, not after today. That matches RTM, as far as I know (to check against an export).
+An overdue "every" task moves to the next date after its old due date, not after today. Missed dates catch up one at a time: a weekly task due Mon 7 Dec and completed Tue 15 Dec is next due Mon 14 Dec, so it stays overdue rather than jumping to Mon 21 Dec. That matches RTM, as far as I know (to check against an export).
 - 
 
 Rules are stored as structured data, close to iCalendar RRULE, so they can be shown, edited and tested.
@@ -216,6 +216,33 @@ These rough screens cover every feature in this doc, with the same example tasks
 
 [Mock-up in the doc: mock-up · app icon badge and completed-task log]
 
+## Google Sheet: backup, Claude’s view and Inbox
+
+A Google Sheet in Tilly’s Drive holds a full copy of my tasks. Claude reads it to see what is due, upcoming and done, and adds tasks to its Inbox tab. With Google Sheets’ version history it is also my backup.
+
+| Tab | Holds | Written by |
+| --- | --- | --- |
+| Tasks | Every task, open and completed: name, due date, priority, tags, repeat, checklist, notes, status and ids | The app, a full copy each sync |
+| Completed | One row per completion: date and time, name, due date, priority, tags, repeat | The app, rows only added |
+| Tags | Name, colour, emoji | The app |
+| Smart lists | Name, query, order | The app |
+| Inbox | Time added, task in Smart Add syntax, status (new or collected), time collected | Claude adds rows; the app marks them collected |
+| Sync | Last sync time and app version | The app |
+
+**How the app connects.** An Apps Script attached to the sheet, published as a web app, is the only thing the app talks to, so the app needs no Google sign-in. In Settings I paste the script’s web address and a secret key once. The app keeps them in the iPhone Keychain, never in the code. Anyone with both could read my tasks.
+
+**Writing.** About 10 seconds after a change, and when the app opens or goes to the background, the app sends a full copy of everything. The script replaces the Tasks, Tags and Smart lists tabs and adds new completions to Completed. If the phone is offline, it tries again later.
+
+**Inbox.** Claude adds a row to the Inbox tab with the task in Smart Add syntax, for example `Feed the dog ^today *after 1 day`, so it can set the due date, priority, tags and repeat. A line with no due date is due on the day Claude added the row, not the day the app collects it. When the app opens or I pull to refresh, it collects new rows as Inbox tasks, then tells the script which rows it took, and the script marks them collected. Inbox tasks stay out of every view and the badge until I confirm them. An Inbox section sits at the top of Due today, with an Inbox entry in the sidebar. I tap a task to edit it, Confirm moves it into my tasks, and Confirm all moves every one.
+
+**Claude’s side.** Claude uses the Google Sheets connector to read the tabs and add Inbox rows. It never calls the script.
+
+**Backup and restore.** Google Sheets keeps version history (File › Version history), so an earlier state can be got back. Restore from sheet in Settings rebuilds the app from the Tasks, Tags and Smart lists tabs, only after I confirm. The copy is as fresh as the last sync.
+
+[Mock-up in the doc: mock-up · Inbox on Due today and the Google Sheet in Settings]
+
+To check while building: how often Google saves a version, and Apps Script’s usage limits (believed far above one person’s use). Publishing the script is a one-off step I do by hand.
+
 ## Architecture
 
 The app is SwiftUI with SwiftData, synced through CloudKit in my private iCloud database. There is no server and no subscription.
@@ -307,6 +334,7 @@ These choices were made while building milestones 1 to 4. Where one differs from
 | 4 | Completed-task log | Dates in the CSV look like 2026-12-15 13:42, so Numbers and Excel read them as dates. Tags are separated by spaces. A row is written 6 seconds after a completion, once the Undo toast has gone. |
 | 4 | Completed-task log | Each app keeps its own folder choice on each device, so RTW Preview logs only if I pick a folder for it too. After a failed write, rows wait until the next completion or the next time the app opens. Stop logging in Settings turns it off. |
 | 4 | RTW Preview | The sample data includes the two smart lists from the mock-ups: Top priority and No due date. |
+| After 4 | Installing | I use Remember the Whippet for real from 19 Dec 2026, installed from Xcode, and keep doing so. There is no TestFlight or App Store build, since the app is only for me and will keep changing. My tasks stay in iCloud’s development store, so they never need moving. This replaces the TestFlight build and the fresh RTM import in milestone 5, and the automated pipeline needs a new plan without TestFlight. |
 
 ## Open decisions
 - 
@@ -318,6 +346,8 @@ A small web page using CloudKit JS on my private database. Claude keeps adding t
 - 
 
 An App Intent that accepts a Smart Add line, run through Shortcuts or Siri. This needs my phone, so Claude can't use it on its own.
+
+Decided: the Google Sheet route, with tasks landing in an Inbox in the app first (see Google Sheet: backup, Claude’s view and Inbox).
 - 
 
 **Migrating from RTM.** I believe RTM can export my data, but I haven't checked that or what format it uses. Check what the export includes (lists, tags, repeats, subtasks, notes, completed history), then write a one-off importer. Each RTM list becomes a tag.
@@ -361,7 +391,7 @@ I say a task to Claude voice when I remember it, and it lands in the app.
 Claude adds a row to a Google Sheet inbox: the task in Smart Add syntax (for example `Buy coffee ^today !2`) and the time added.
 - 
 
-An Apps Script on the Sheet, published as a web app with a secret key, returns new rows and clears them, so the app needs no Google sign-in. On launch and on refresh, the app calls it, reads new rows, parses each with the Smart Add parser, creates the tasks, and clears those rows.
+An Apps Script on the Sheet, published as a web app with a secret key, returns new rows and clears them, so the app needs no Google sign-in. On launch and on refresh, the app calls it, reads new rows, parses each with the Smart Add parser, adds them to the Inbox, and marks those rows collected.
 - 
 
 Later option: a small connector for the app so Claude adds tasks directly, with no Sheet in between.
