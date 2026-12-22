@@ -30,7 +30,6 @@ struct TaskDetailView: View {
     private var actions: TaskActions { TaskActions(context: context, log: sheet) }
 
     var body: some View {
-        let formatter = DueFormatter(calendar: RTWCalendar.make(), now: clock.now)
         Form {
             if task.inInbox {
                 Section {
@@ -52,9 +51,6 @@ struct TaskDetailView: View {
                     DatePicker("Date", selection: dueDateBinding,
                                displayedComponents: task.hasDueTime ? [.date, .hourAndMinute] : [.date])
                     Toggle("Set a time", isOn: hasTimeBinding)
-                    if let due = task.due, formatter.isOverdue(due), !task.isCompleted {
-                        Text("Overdue").foregroundStyle(Theme.overdue)
-                    }
                 }
             }
 

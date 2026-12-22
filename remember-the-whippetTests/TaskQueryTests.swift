@@ -92,14 +92,27 @@ struct TaskOrderingTests {
         let tasks = evaluator.filter(Fixtures.allTasks, try parser.parse(BuiltInView.dueThisWeek.query))
         let groups = DayGrouper(calendar: Fixtures.calendar, now: Fixtures.now).groups(tasks)
 
+        // Overdue tasks sit in Today's section: a past due date isn't treated as late.
         #expect(groups.map(\.kind) == [
-            .overdue,
             .day(Fixtures.date(2026, 12, 19)),
             .day(Fixtures.date(2026, 12, 20)),
             .day(Fixtures.date(2026, 12, 25)),
         ])
-        #expect(groups[0].tasks.map(\.name) == ["Order printer ink"])
-        #expect(groups[1].tasks.map(\.name) == ["Book car service", "Renew car tax"])
+        #expect(groups[0].tasks.map(\.name) == ["Book car service", "Renew car tax", "Order printer ink"])
+
+        let separate = DayGrouper(calendar: Fixtures.calendar, now: Fixtures.now, mergeOverdueIntoToday: false).groups(tasks)
+        #expect(separate.first?.kind == .overdue)
+    }
+
+    @Test func doneTodayCountsTodaysAndOlderTasksOnly() {
+        let done = [
+            TaskSnapshot(name: "Due today, done today", due: Fixtures.day(2026, 12, 19), completedAt: Fixtures.date(2026, 12, 19, 8)),
+            TaskSnapshot(name: "Overdue, done today", due: Fixtures.day(2026, 12, 15), completedAt: Fixtures.date(2026, 12, 19, 9)),
+            TaskSnapshot(name: "Done early", due: Fixtures.day(2026, 12, 23), completedAt: Fixtures.date(2026, 12, 19, 9)),
+            TaskSnapshot(name: "Done yesterday", due: Fixtures.day(2026, 12, 18), completedAt: Fixtures.date(2026, 12, 18, 20)),
+            TaskSnapshot(name: "Still open", due: Fixtures.day(2026, 12, 19)),
+        ]
+        #expect(doneTodayCount(done, calendar: Fixtures.calendar, now: Fixtures.now) == 2)
     }
 
     @Test func badgeCountsTodayAndOverdue() {

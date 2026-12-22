@@ -94,7 +94,7 @@ struct EditTagView: View {
                 Text("Name")
             } footer: {
                 if let nameProblem {
-                    Text(nameProblem).foregroundStyle(Theme.overdue)
+                    Text(nameProblem).foregroundStyle(Theme.warning)
                 } else {
                     Text("Typed as #\(tag.name) in Smart Add and search.")
                 }

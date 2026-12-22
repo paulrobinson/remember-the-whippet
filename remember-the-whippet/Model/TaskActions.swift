@@ -63,7 +63,14 @@ struct TaskActions {
         }
     }
 
-    /// Moves a task on by one day without changing its repeat rule.
+    /// Undoes a postpone: puts the due date back and takes one off the count.
+    func unpostpone(_ task: TaskItem, to due: DueDate?, now: Date = .now) {
+        task.due = due
+        task.postponeCount = max(0, task.postponeCount - 1)
+        task.touch(now)
+    }
+
+    /// Moves a task on by one day without changing its repeat rule. An overdue task moves to tomorrow.
     func postpone(_ task: TaskItem, now: Date = .now) {
         task.due = RepeatScheduler(calendar: calendar).postponed(task.due, now: now)
         task.postponeCount += 1

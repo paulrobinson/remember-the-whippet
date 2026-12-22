@@ -15,63 +15,90 @@ struct TagChip: View {
     }
 }
 
-/// One task in a list: priority flash on the left, name and tags, due date on the right.
+/// One task in a list: a priority circle (tap to complete), the name, and the due date on
+/// the right in plain text. Tags (full names) and the repeat rule go on a second line, only
+/// when the task has them. Past dates look the same as today: overdue isn't treated as late.
 struct TaskCard: View {
     let task: TaskItem
     let formatter: DueFormatter
+    var onComplete: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 0) {
-            Rectangle()
-                .fill(Theme.priorityColour(task.priority) ?? .clear)
-                .frame(width: 6)
+        let tags = task.sortedTags
+        let rule = task.repeatRule
+        let progress = task.snapshot.checklistProgress
+        HStack(alignment: .center, spacing: 12) {
+            PriorityCircle(priority: task.priority, done: task.isCompleted) { onComplete?() }
+                .accessibilityLabel(task.isCompleted ? "Completed" : "Complete \(task.name)")
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(task.name)
                     .font(.body)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
-                let tags = task.sortedTags
-                if !tags.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(tags) { TagChip(tag: $0) }
-                    }
+                if !tags.isEmpty || rule != nil || progress != nil {
+                    TagLine(tags: tags, rule: rule, progress: progress)
                 }
             }
-            .padding(.vertical, 12)
-            .padding(.leading, 12)
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 4) {
-                if let due = task.due {
-                    HStack(spacing: 4) {
-                        if task.repeatRule != nil {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text(formatter.label(due))
-                            .font(.subheadline)
-                            .fontWeight(formatter.isToday(due) ? .semibold : .regular)
-                            .foregroundStyle(formatter.isOverdue(due) && !task.isCompleted ? Theme.overdue : .primary)
-                    }
-                } else {
-                    Text("No date")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                if let progress = task.snapshot.checklistProgress {
-                    Label(progress, systemImage: "checklist")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.trailing, 14)
+            Text(task.due.map(formatter.label) ?? "No date")
+                .font(.subheadline)
+                .foregroundStyle(task.due == nil ? .secondary : .primary)
         }
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(.vertical, 6)
         .opacity(task.isCompleted ? 0.5 : 1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The circle in front of a task, in its priority colour: red 1, orange 2, blue 3, grey none.
+struct PriorityCircle: View {
+    let priority: Int
+    var done = false
+    let action: () -> Void
+
+    var body: some View {
+        let colour = Theme.priorityColour(priority) ?? Theme.noPriority
+        Button(action: action) {
+            ZStack {
+                Circle().strokeBorder(colour, lineWidth: 2)
+                if done {
+                    Circle().fill(Theme.accent)
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white)
+                }
+            }
+            .frame(width: 24, height: 24)
+            .frame(width: 32, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// "#computer #quick  ↻ every week  ☑ 1/3" under a task's name.
+private struct TagLine: View {
+    let tags: [Tag]
+    let rule: RepeatRule?
+    let progress: String?
+
+    var body: some View {
+        FlowLayout(spacing: 10) {
+            ForEach(tags) { tag in
+                Text("#" + [tag.emoji, tag.name].compactMap { $0 }.joined(separator: " "))
+                    .foregroundStyle(PaletteColour(named: tag.colourName).textColor)
+            }
+            if let rule {
+                Label(rule.summary.lowercased(), systemImage: "arrow.clockwise")
+                    .labelStyle(.titleAndIcon)
+                    .foregroundStyle(.secondary)
+            }
+            if let progress {
+                Label(progress, systemImage: "checklist")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.footnote)
     }
 }

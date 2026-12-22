@@ -81,7 +81,7 @@ struct SmartListEditor: View {
                     Text("Query")
                 } footer: {
                     Text(status(check, calendar: calendar))
-                        .foregroundStyle(isQueryError(check) ? Theme.overdue : .secondary)
+                        .foregroundStyle(isQueryError(check) ? Theme.warning : .secondary)
                 }
             }
             .navigationTitle(list == nil ? "New smart list" : "Edit smart list")

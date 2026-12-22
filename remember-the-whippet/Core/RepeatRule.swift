@@ -213,7 +213,13 @@ nonisolated struct RepeatScheduler {
         guard let due else {
             return DueDate(date: calendar.adding(days: 1, to: calendar.startOfDay(for: now)), hasTime: false)
         }
-        return DueDate(date: calendar.adding(days: 1, to: due.date), hasTime: due.hasTime)
+        // An overdue task moves to tomorrow, so postponing always takes it out of today.
+        let tomorrow = calendar.adding(days: 1, to: calendar.startOfDay(for: now))
+        let next = calendar.adding(days: 1, to: due.date)
+        guard calendar.startOfDay(for: next) < tomorrow else {
+            return DueDate(date: next, hasTime: due.hasTime)
+        }
+        return keepingTime(of: due, on: tomorrow)
     }
 
     // MARK: - Helpers

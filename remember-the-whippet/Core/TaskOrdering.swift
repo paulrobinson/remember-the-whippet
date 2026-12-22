@@ -49,9 +49,13 @@ nonisolated struct DayGrouper {
     var calendar: Calendar
     var now: Date
 
-    init(calendar: Calendar, now: Date) {
+    /// Overdue tasks join today's group: a past due date means available to do, not late.
+    var mergeOverdueIntoToday = true
+
+    init(calendar: Calendar, now: Date, mergeOverdueIntoToday: Bool = true) {
         self.calendar = calendar
         self.now = now
+        self.mergeOverdueIntoToday = mergeOverdueIntoToday
     }
 
     func groups(_ tasks: [TaskSnapshot]) -> [DayGroup] {
@@ -61,8 +65,11 @@ nonisolated struct DayGrouper {
         var byDay: [Date: [TaskSnapshot]] = [:]
         var noDate: [TaskSnapshot] = []
 
+        let today = calendar.startOfDay(for: now)
         for task in tasks {
-            if evaluator.isOverdue(task) {
+            if mergeOverdueIntoToday, evaluator.isOverdue(task) {
+                byDay[today, default: []].append(task)
+            } else if evaluator.isOverdue(task) {
                 overdue.append(task)
             } else if let due = task.due {
                 byDay[calendar.startOfDay(for: due.date), default: []].append(task)
@@ -90,4 +97,29 @@ nonisolated func badgeCount(_ tasks: [TaskSnapshot], calendar: Calendar, now: Da
     let evaluator = QueryEvaluator(calendar: calendar, now: now)
     let query = TaskQuery.or(.due(.today), .overdue)
     return evaluator.filter(tasks, query).count
+}
+
+
+/// How many tasks were completed today that were due today or earlier: the "done" half of
+/// the Today ring. Repeating tasks' next copies aren't due yet, so they don't count.
+nonisolated func doneTodayCount(_ tasks: [TaskSnapshot], calendar: Calendar, now: Date) -> Int {
+    let today = calendar.startOfDay(for: now)
+    let tomorrow = calendar.adding(days: 1, to: today)
+    return tasks.filter { task in
+        guard let completed = task.completedAt, completed >= today, completed < tomorrow,
+              let due = task.due else { return false }
+        return due.date < tomorrow
+    }.count
+}
+
+/// The Filter box on each list: keeps tasks whose name, tags or notes contain every word typed.
+nonisolated enum TaskFilter {
+    static func apply(_ text: String, to tasks: [TaskSnapshot]) -> [TaskSnapshot] {
+        let words = text.lowercased().split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#")) }.filter { !$0.isEmpty }
+        guard !words.isEmpty else { return tasks }
+        return tasks.filter { task in
+            let haystack = ([task.name] + task.tags + task.notes).joined(separator: " ").lowercased()
+            return words.allSatisfy { haystack.contains($0) }
+        }
+    }
 }

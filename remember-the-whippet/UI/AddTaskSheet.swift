@@ -46,9 +46,11 @@ struct AddTaskSheet: View {
                     }
                 }
 
+                QuickPicks(line: $line, tags: tags, calendar: calendar, now: clock.now)
+
                 Text(chips.isEmpty
                      ? "^ due date, ! priority 1 to 3, # tag, * repeat. Anything else is the task name."
-                     : "Tap a chip to remove it. Return adds the task.")
+                     : "Tap a chip to remove it. The buttons write the same text for you.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
@@ -154,5 +156,94 @@ private struct ParsedChip: View {
 
     private var priority: Int {
         Int(chip.text.split(separator: " ").last ?? "") ?? 0
+    }
+}
+
+/// Due, Priority, Tag and Repeat buttons. Each writes Smart Add text into the line.
+private struct QuickPicks: View {
+    @Binding var line: String
+    let tags: [Tag]
+    let calendar: Calendar
+    let now: Date
+    @State private var choosingPriority = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(QuickPick.dueChoices(calendar: calendar, now: now), id: \.token) { choice in
+                        Button(choice.title) { set(.due, choice.token) }
+                    }
+                    Button("No date", role: .destructive) { set(.due, nil) }
+                } label: {
+                    PickLabel(title: "Due", icon: "calendar")
+                }
+                Button {
+                    withAnimation { choosingPriority.toggle() }
+                } label: {
+                    PickLabel(title: "Priority", icon: "flag", selected: choosingPriority)
+                }
+                .buttonStyle(.plain)
+                Menu {
+                    ForEach(tags) { tag in
+                        Button([tag.emoji, tag.name].compactMap { $0 }.joined(separator: " ")) { set(.tag(tag.name), "#" + tag.name) }
+                    }
+                } label: {
+                    PickLabel(title: "Tag", icon: "tag")
+                }
+                .disabled(tags.isEmpty)
+                Menu {
+                    ForEach(QuickPick.repeatChoices, id: \.token) { choice in
+                        Button(choice.title) { set(.repeatRule, choice.token) }
+                    }
+                    Button("No repeat", role: .destructive) { set(.repeatRule, nil) }
+                } label: {
+                    PickLabel(title: "Repeat", icon: "arrow.clockwise")
+                }
+            }
+            if choosingPriority {
+                HStack(spacing: 8) {
+                    ForEach([1, 2, 3, 0], id: \.self) { priority in
+                        Button {
+                            set(.priority, priority == 0 ? nil : "!\(priority)")
+                            withAnimation { choosingPriority = false }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .strokeBorder(Theme.priorityColour(priority) ?? Theme.noPriority, lineWidth: 2)
+                                    .frame(width: 14, height: 14)
+                                Text(priority == 0 ? "None" : "\(priority)").fontWeight(.semibold)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(priority == 0 ? "No priority" : "Priority \(priority)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func set(_ kind: SmartAddChip.Kind, _ token: String?) {
+        line = QuickPick.set(kind, to: token, in: line, calendar: calendar, now: now)
+    }
+}
+
+private struct PickLabel: View {
+    let title: String
+    let icon: String
+    var selected = false
+
+    var body: some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline)
+            .foregroundStyle(selected ? Theme.accent : .secondary)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 36)
+            .background {
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(selected ? Theme.accent : Color.secondary.opacity(0.3), lineWidth: 1)
+            }
     }
 }

@@ -217,3 +217,37 @@ struct RepeatDuplicatesTests {
         #expect(!stale.isCompleted)
     }
 }
+
+struct QuickPickTests {
+    let calendar = Fixtures.calendar
+    let now = Fixtures.now
+
+    private func parse(_ line: String) -> SmartAddResult {
+        SmartAddParser(calendar: calendar, now: now).parse(line)
+    }
+
+    @Test func everyChoiceIsReadBySmartAdd() {
+        for choice in QuickPick.dueChoices(calendar: calendar, now: now) {
+            #expect(parse("Buy stamps \(choice.token)").due != nil, "\(choice.token)")
+        }
+        for choice in QuickPick.repeatChoices {
+            #expect(parse("Water plants \(choice.token)").repeatRule != nil, "\(choice.token)")
+        }
+        // Sat 19 Dec: the weekdays offered start on Monday.
+        #expect(QuickPick.dueChoices(calendar: calendar, now: now)[2].token == "^mon")
+    }
+
+    @Test func pickingReplacesWhatWasThere() {
+        var line = "Buy dog food ^fri !3 #home"
+        line = QuickPick.set(.priority, to: "!1", in: line, calendar: calendar, now: now)
+        #expect(parse(line).priority == 1)
+        line = QuickPick.set(.due, to: "^tomorrow", in: line, calendar: calendar, now: now)
+        #expect(parse(line).due == Fixtures.day(2026, 12, 20))
+        line = QuickPick.set(.tag("shopping"), to: "#shopping", in: line, calendar: calendar, now: now)
+        line = QuickPick.set(.tag("shopping"), to: "#shopping", in: line, calendar: calendar, now: now)
+        #expect(parse(line).tags == ["home", "shopping"])
+        line = QuickPick.set(.priority, to: nil, in: line, calendar: calendar, now: now)
+        #expect(parse(line).priority == 0)
+        #expect(parse(line).name == "Buy dog food")
+    }
+}

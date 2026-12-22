@@ -14,37 +14,46 @@ enum Route: Hashable {
     case inbox
 }
 
-/// The sidebar sits underneath; the app opens straight onto Due today.
+/// The tab bar: Today, Week, + (add a task), Lists and Search. The app opens on Today.
 struct RootView: View {
-    @State private var path: [Route] = [.view(.dueToday)]
+    enum AppTab: Hashable {
+        case today, week, add, lists, search
+    }
+
+    @State private var selection: AppTab = .today
+    @State private var showingAdd = false
     @Environment(AppClock.self) private var clock
     @Environment(SheetSync.self) private var sheet
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var context
 
     var body: some View {
-        NavigationStack(path: $path) {
-            SidebarView()
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .view(let view):
-                        TaskListView(view: view)
-                    case .task(let id):
-                        TaskDetailLoader(id: id)
-                    case .tags:
-                        TagsView()
-                    case .tag(let id):
-                        EditTagLoader(id: id)
-                    case .smartList(let id):
-                        SmartListLoader(id: id)
-                    case .search:
-                        SearchView()
-                    case .inbox:
-                        InboxView()
-                    }
-                }
+        TabView(selection: $selection) {
+            Tab("Today", systemImage: "sun.max", value: AppTab.today) {
+                NavigationStack { TaskListView(view: .dueToday).withRoutes() }
+            }
+            Tab("Week", systemImage: "calendar", value: AppTab.week) {
+                NavigationStack { TaskListView(view: .dueThisWeek, title: "This week").withRoutes() }
+            }
+            Tab("Add", systemImage: "plus.circle.fill", value: AppTab.add) {
+                Color.clear
+            }
+            Tab("Lists", systemImage: "list.bullet", value: AppTab.lists) {
+                ListsView()
+            }
+            Tab(value: AppTab.search, role: .search) {
+                NavigationStack { SearchView().withRoutes() }
+            }
         }
         .tint(Theme.accent)
+        // The + tab opens the add sheet and leaves you where you were.
+        .onChange(of: selection) { old, new in
+            if new == .add {
+                showingAdd = true
+                selection = old
+            }
+        }
+        .sheet(isPresented: $showingAdd) { AddTaskSheet() }
         .task { await followMidnight() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             sheet.scheduleSync()
@@ -64,6 +73,30 @@ struct RootView: View {
                 syncBeforeSuspending()
             default:
                 break
+            }
+        }
+    }
+}
+
+extension View {
+    /// Where each tab's links go.
+    func withRoutes() -> some View {
+        navigationDestination(for: Route.self) { route in
+            switch route {
+            case .view(let view):
+                TaskListView(view: view)
+            case .task(let id):
+                TaskDetailLoader(id: id)
+            case .tags:
+                TagsView()
+            case .tag(let id):
+                EditTagLoader(id: id)
+            case .smartList(let id):
+                SmartListLoader(id: id)
+            case .search:
+                SearchView()
+            case .inbox:
+                InboxView()
             }
         }
     }
@@ -105,53 +138,53 @@ extension RootView {
     }
 }
 
-struct SidebarView: View {
+/// The Lists tab: tiles for the Inbox and the built-in lists, then smart lists, then tags.
+struct ListsView: View {
     @Query(filter: #Predicate<TaskItem> { !$0.inInbox }) private var tasks: [TaskItem]
     @Query(filter: #Predicate<TaskItem> { $0.inInbox }) private var inbox: [TaskItem]
     @Query(sort: \Tag.name) private var tags: [Tag]
     @Query(sort: \SmartList.sortOrder) private var smartLists: [SmartList]
     @Environment(\.modelContext) private var context
     @Environment(AppClock.self) private var clock
-    @State private var showingSettings = false
-    @State private var showingAdd = false
+    @State private var path: [Route] = []
 
     var body: some View {
         let calendar = RTWCalendar.make()
         let snapshots = tasks.map(\.snapshot)
         let parser = QueryParser(calendar: calendar, now: clock.now)
         let evaluator = QueryEvaluator(calendar: calendar, now: clock.now)
+        let count = { (query: String) in (try? parser.parse(query)).map { evaluator.filter(snapshots, $0).count } ?? 0 }
+        let open = { (route: Route) in path.append(route) }
 
+        NavigationStack(path: $path) {
         List {
-            if !inbox.isEmpty {
-                Section {
-                    NavigationLink(value: Route.inbox) {
-                        Label("Inbox", systemImage: "tray.and.arrow.down")
-                            .badge(inbox.count)
-                    }
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    ListTile(open: { open(.inbox) }, title: "Inbox", icon: "tray.and.arrow.down", colour: PaletteColour.amber.textColor, count: inbox.count)
+                    ListTile(open: { open(.view(.dueToday)) }, title: "Due today", icon: "sun.max", colour: Theme.accent, count: count(BuiltInView.dueToday.query))
+                }
+                GridRow {
+                    ListTile(open: { open(.view(.dueTomorrow)) }, title: "Tomorrow", icon: "sunrise", colour: PaletteColour.blue.textColor, count: count(BuiltInView.dueTomorrow.query))
+                    ListTile(open: { open(.view(.allTasks)) }, title: "All tasks", icon: "tray.full", colour: .secondary, count: count(BuiltInView.allTasks.query))
                 }
             }
-            Section("Views") {
-                ForEach(BuiltInView.allCases, id: \.self) { view in
-                    let query = (try? parser.parse(view.query)) ?? .all
-                    NavigationLink(value: Route.view(view)) {
-                        Label(view.title, systemImage: icon(view))
-                            .badge(evaluator.filter(snapshots, query).count)
-                    }
-                }
-            }
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+
             Section("Smart lists") {
                 ForEach(smartLists) { list in
-                    let query = (try? parser.parse(list.query)).map { evaluator.filter(snapshots, $0).count }
                     NavigationLink(value: Route.smartList(list.id)) {
                         Label(list.name, systemImage: "line.3.horizontal.decrease.circle")
-                            .badge(query ?? 0)
+                            .badge((try? parser.parse(list.query)).map { evaluator.filter(snapshots, $0).count } ?? 0)
                     }
                 }
                 .onDelete { offsets in
                     for index in offsets { TaskActions(context: context).delete(smartLists[index]) }
                 }
-                NavigationLink(value: Route.search) {
-                    Label(smartLists.isEmpty ? "Search to make a smart list" : "Search", systemImage: "magnifyingglass")
+                if smartLists.isEmpty {
+                    Text("Save a search from the Search tab to make one.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             Section("Tags") {
@@ -163,31 +196,44 @@ struct SidebarView: View {
                 }
             }
         }
-        .navigationTitle(Store.isPreviewApp ? "RTW Preview" : "Remember the Whippet")
+        .listStyle(.plain)
+        .navigationTitle("Lists")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Add task", systemImage: "plus") { showingAdd = true }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                NavigationLink(value: Route.search) {
-                    Label("Search", systemImage: "magnifyingglass")
-                }
-            }
-            ToolbarItem(placement: .secondaryAction) {
-                Button("Settings", systemImage: "gearshape") { showingSettings = true }
-            }
+            ToolbarItem(placement: .primaryAction) { SettingsButton() }
         }
-        .sheet(isPresented: $showingAdd) { AddTaskSheet() }
-        .sheet(isPresented: $showingSettings) { SettingsView() }
+        .withRoutes()
+        }
     }
+}
 
-    private func icon(_ view: BuiltInView) -> String {
-        switch view {
-        case .dueToday: "sun.max"
-        case .dueTomorrow: "sunrise"
-        case .dueThisWeek: "calendar"
-        case .allTasks: "tray.full"
+/// One tile on the Lists tab: an icon, a big count and the list's name.
+private struct ListTile: View {
+    let open: () -> Void
+    let title: String
+    let icon: String
+    let colour: Color
+    let count: Int
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: icon)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(colour, in: RoundedRectangle(cornerRadius: 8))
+                    Spacer()
+                    Text("\(count)").font(.title2.weight(.bold)).monospacedDigit()
+                }
+                Text(title).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
         }
+        .buttonStyle(.plain)
     }
 }
 

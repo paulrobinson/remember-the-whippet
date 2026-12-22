@@ -162,7 +162,7 @@ private struct SheetSection: View {
             if let error = sheet.lastError {
                 Text(error)
                     .font(.footnote)
-                    .foregroundStyle(Theme.overdue)
+                    .foregroundStyle(Theme.warning)
             }
         } header: {
             Text("Google Sheet")

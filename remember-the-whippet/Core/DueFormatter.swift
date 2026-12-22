@@ -40,6 +40,11 @@ nonisolated struct DueFormatter {
     }
 
     /// Due before today. Overdue dates show in red.
+    /// "Tue 22 Dec", for the line under Today's title.
+    func shortDate(_ date: Date) -> String {
+        format(date, "EEE d MMM")
+    }
+
     func isOverdue(_ due: DueDate) -> Bool {
         calendar.startOfDay(for: due.date) < today
     }

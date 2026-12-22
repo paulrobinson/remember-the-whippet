@@ -29,6 +29,23 @@ nonisolated enum PaletteColour: String, CaseIterable, Identifiable, Sendable {
             blue: Double(hex & 0xFF) / 255)
     }
 
+    /// A darker shade for tag names written on white, so they stay readable.
+    var textColor: Color {
+        switch self {
+        case .amber: Color(red: 0.54, green: 0.40, blue: 0)
+        case .green: Color(red: 0.13, green: 0.45, blue: 0.23)
+        case .teal: Color(red: 11 / 255, green: 124 / 255, blue: 120 / 255)
+        case .blue: Color(red: 0.12, green: 0.37, blue: 0.80)
+        case .orange: Color(red: 0.70, green: 0.36, blue: 0.08)
+        case .red: Color(red: 0.71, green: 0.14, blue: 0.09)
+        case .pink: Color(red: 0.70, green: 0.20, blue: 0.47)
+        case .purple: Color(red: 0.48, green: 0.21, blue: 0.75)
+        case .indigo: Color(red: 0.30, green: 0.30, blue: 0.74)
+        case .brown: Color(red: 0.48, green: 0.32, blue: 0.20)
+        case .grey: .secondary
+        }
+    }
+
     var displayName: String { rawValue.capitalized }
 
     init(named name: String) {
@@ -37,9 +54,14 @@ nonisolated enum PaletteColour: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum Theme {
-    static let accent = PaletteColour.teal.color
-    static let overdue = PaletteColour.red.color
-    static let complete = PaletteColour.green.color
+    /// Teal, darkened so text and buttons on white stay readable (#0B7C78).
+    static let accent = Color(red: 11 / 255, green: 124 / 255, blue: 120 / 255)
+    /// For errors only. Dates are never red: a past due date isn't treated as late.
+    static let warning = PaletteColour.red.color
+    static let complete = accent
+    static let postpone = PaletteColour.blue.color
+    /// A grey circle for tasks with no priority.
+    static let noPriority = Color.secondary.opacity(0.6)
 
     /// Priority 1 red, 2 orange, 3 blue; nil for no priority.
     static func priorityColour(_ priority: Int) -> Color? {

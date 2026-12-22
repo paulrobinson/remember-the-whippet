@@ -2,7 +2,8 @@ import SwiftUI
 import SwiftData
 
 /// One list of tasks: a built-in view, a smart list or search results.
-/// Swipe a card right to complete it; an Undo toast shows for a few seconds.
+/// Swipe a row right to complete it, or left to postpone it to tomorrow; an Undo bar
+/// shows for a few seconds after either. Today has the progress ring at the top.
 struct TaskListView: View {
     enum Kind: Equatable {
         case builtIn(BuiltInView)
@@ -19,11 +20,11 @@ struct TaskListView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppClock.self) private var clock
     @Environment(SheetSync.self) private var sheet
-    @State private var showingAdd = false
-    @State private var justCompleted: Completed?
+    @State private var undoable: Undoable?
+    @State private var filter = ""
 
-    init(view: BuiltInView) {
-        self.title = view.title
+    init(view: BuiltInView, title: String? = nil) {
+        self.title = title ?? view.title
         self.query = view.query
         self.kind = .builtIn(view)
     }
@@ -34,92 +35,107 @@ struct TaskListView: View {
         self.kind = kind
     }
 
+    private var isToday: Bool { kind == .builtIn(.dueToday) }
+
     private var groupsByDay: Bool {
         if case .builtIn(let view) = kind { return view.groupsByDay }
         return false
+    }
+
+    private var showsSettings: Bool {
+        kind == .builtIn(.dueToday) || kind == .builtIn(.dueThisWeek)
     }
 
     var body: some View {
         let calendar = RTWCalendar.make()
         let now = clock.now
         let formatter = DueFormatter(calendar: calendar, now: now)
+        let snapshots = tasks.map(\.snapshot)
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let parsed = Result { try QueryParser(calendar: calendar, now: now).parse(query) }
-        let matching = (try? parsed.get()).map {
-            QueryEvaluator(calendar: calendar, now: now).filter(tasks.map(\.snapshot), $0)
-        } ?? []
+        let parser = QueryParser(calendar: calendar, now: now)
+        let evaluator = QueryEvaluator(calendar: calendar, now: now)
+        let parsed = Result { try parser.parse(query) }
+        let all = (try? parsed.get()).map { evaluator.filter(snapshots, $0) } ?? []
+        let matching = TaskFilter.apply(filter, to: all)
 
         List {
-            if kind == .builtIn(.dueToday), !inbox.isEmpty {
-                InboxSection(tasks: inbox, formatter: formatter)
+            if isToday {
+                let done = doneTodayCount(snapshots, calendar: calendar, now: now)
+                TodayHeader(left: all.count, done: done, dateText: formatter.shortDate(now))
+                    .listRowSeparator(.hidden)
+                if !inbox.isEmpty {
+                    InboxSection(tasks: inbox, formatter: formatter)
+                }
+                if all.isEmpty {
+                    let tomorrow = (try? parser.parse(BuiltInView.dueTomorrow.query)).map { evaluator.filter(snapshots, $0).count } ?? 0
+                    AllDoneView(done: done, tomorrow: tomorrow)
+                        .listRowSeparator(.hidden)
+                }
             }
             if kind == .search {
                 searchStatus(parsed, count: matching.count)
-                    .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
             if matching.isEmpty {
-                ContentUnavailableView(emptyTitle, systemImage: "checkmark.circle", description: Text(emptyDetail))
-                    .padding(.top, 60)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                if !(isToday && all.isEmpty) {
+                    ContentUnavailableView(filter.isEmpty ? emptyTitle : "No matches",
+                                           systemImage: "checkmark.circle",
+                                           description: Text(filter.isEmpty ? emptyDetail : "Nothing here matches \u{201C}\(filter)\u{201D}."))
+                        .padding(.top, 40)
+                        .listRowSeparator(.hidden)
+                }
             } else if groupsByDay {
                 ForEach(DayGrouper(calendar: calendar, now: now).groups(matching), id: \.kind) { group in
                     Section {
-                        cards(group.tasks, byID, formatter)
+                        rows(group.tasks, byID, formatter)
                     } header: {
                         Text(heading(group.kind, formatter))
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(group.kind == .overdue ? Theme.overdue : .secondary)
-                            .textCase(nil)
+                            .foregroundStyle(.secondary)
                     }
                 }
             } else {
-                cards(TaskSorter().sorted(matching), byID, formatter)
+                rows(TaskSorter().sorted(matching), byID, formatter)
             }
         }
         .listStyle(.plain)
         .refreshable { await sheet.refresh() }
-        .scrollContentBackground(.hidden)
-        .background(Theme.background)
         .animation(.default, value: matching.map(\.id))
-        .navigationTitle(title)
+        .navigationTitle(isToday ? "" : title)
         #if os(iOS)
-        .navigationSubtitle(matching.count == 1 ? "1 task" : "\(matching.count) tasks")
+        .navigationBarTitleDisplayMode(isToday ? .inline : .large)
+        .modifier(FilterField(text: $filter, enabled: kind != .search))
         #endif
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Add task", systemImage: "plus") { showingAdd = true }
+            if showsSettings {
+                ToolbarItem(placement: .primaryAction) { SettingsButton() }
             }
         }
-        .sheet(isPresented: $showingAdd) { AddTaskSheet() }
         .overlay(alignment: .bottom) {
-            if let justCompleted {
-                UndoToast(name: justCompleted.name) { undo(justCompleted) }
+            if let undoable {
+                UndoBar(message: undoable.message) { undo(undoable) }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .task(id: justCompleted.id) {
+                    .task(id: undoable.id) {
                         try? await Task.sleep(for: .seconds(4))
-                        withAnimation { self.justCompleted = nil }
+                        withAnimation { self.undoable = nil }
                     }
             }
         }
     }
 
     @ViewBuilder
-    private func cards(_ snapshots: [TaskSnapshot], _ byID: [UUID: TaskItem], _ formatter: DueFormatter) -> some View {
+    private func rows(_ snapshots: [TaskSnapshot], _ byID: [UUID: TaskItem], _ formatter: DueFormatter) -> some View {
         ForEach(snapshots) { snapshot in
             if let task = byID[snapshot.id] {
-                TaskCard(task: task, formatter: formatter)
-                    // A hidden link keeps the card clean of the list's disclosure arrow.
+                TaskCard(task: task, formatter: formatter) { complete(task) }
+                    // A hidden link keeps the row clean of the list's disclosure arrow.
                     .background {
                         NavigationLink(value: Route.task(task.id)) { EmptyView() }
                             .opacity(0)
                     }
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 16))
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                         if !task.isCompleted {
                             Button {
@@ -130,27 +146,48 @@ struct TaskListView: View {
                             .tint(Theme.complete)
                         }
                     }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if !task.isCompleted {
+                            Button {
+                                postpone(task)
+                            } label: {
+                                Label("Tomorrow", systemImage: "calendar")
+                            }
+                            .tint(Theme.postpone)
+                        }
+                    }
             }
         }
     }
 
     private func complete(_ task: TaskItem) {
+        guard !task.isCompleted else { return }
         TaskActions(context: context, log: sheet).complete(task, now: clock.now)
-        withAnimation { justCompleted = Completed(taskID: task.id, name: task.name) }
+        withAnimation { undoable = Undoable(taskID: task.id, action: .completed, message: "Completed: \(task.name)") }
     }
 
-    private func undo(_ completed: Completed) {
-        let id = completed.taskID
+    private func postpone(_ task: TaskItem) {
+        let before = task.due
+        TaskActions(context: context, log: sheet).postpone(task, now: clock.now)
+        withAnimation { undoable = Undoable(taskID: task.id, action: .postponed(before), message: "Postponed to tomorrow") }
+    }
+
+    private func undo(_ item: Undoable) {
+        let id = item.taskID
         let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == id })
         if let task = try? context.fetch(descriptor).first {
-            TaskActions(context: context, log: sheet).uncomplete(task, now: clock.now)
+            let actions = TaskActions(context: context, log: sheet)
+            switch item.action {
+            case .completed: actions.uncomplete(task, now: clock.now)
+            case .postponed(let before): actions.unpostpone(task, to: before, now: clock.now)
+            }
         }
-        withAnimation { justCompleted = nil }
+        withAnimation { undoable = nil }
     }
 
     private func heading(_ kind: DayGroup.Kind, _ formatter: DueFormatter) -> String {
         switch kind {
-        case .overdue: "Overdue"
+        case .overdue: "Earlier"
         case .day(let day): formatter.dayHeading(day)
         case .noDate: "No date"
         }
@@ -162,7 +199,7 @@ struct TaskListView: View {
         case .failure(let error):
             Label((error as? QueryError)?.message ?? "That query can't be read.", systemImage: "exclamationmark.triangle")
                 .font(.footnote)
-                .foregroundStyle(Theme.overdue)
+                .foregroundStyle(Theme.warning)
         case .success:
             let hidden = query.localizedCaseInsensitiveContains("completed") ? "" : " Completed tasks are hidden."
             Text((count == 1 ? "1 match." : "\(count) matches.") + hidden)
@@ -184,7 +221,7 @@ struct TaskListView: View {
 
     private var emptyDetail: String {
         switch kind {
-        case .builtIn(.allTasks): "Add a task with the + button."
+        case .builtIn(.allTasks): "Add a task with the + tab."
         case .builtIn: "Enjoy the walk."
         case .smartList: "Tasks show here when they match this smart list's query."
         case .search: "Try tag:home, priority:1, due:\"this week\" or words from a task."
@@ -192,28 +229,31 @@ struct TaskListView: View {
     }
 }
 
-private struct Completed: Equatable {
+/// What the Undo bar can take back.
+private struct Undoable: Equatable {
+    enum Action: Equatable {
+        case completed
+        case postponed(DueDate?)
+    }
+
     let id = UUID()
     let taskID: UUID
-    let name: String
+    let action: Action
+    let message: String
 }
 
-/// "Completed: Book car service      Undo"
-private struct UndoToast: View {
-    let name: String
-    let undo: () -> Void
+#if os(iOS)
+/// The Filter box under the title: narrows the tasks on this page as you type.
+private struct FilterField: ViewModifier {
+    @Binding var text: String
+    let enabled: Bool
 
-    var body: some View {
-        HStack {
-            Text("Completed: \(name)")
-                .lineLimit(1)
-            Spacer(minLength: 12)
-            Button("Undo", action: undo)
-                .fontWeight(.semibold)
+    func body(content: Content) -> some View {
+        if enabled {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter")
+        } else {
+            content
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
     }
 }
+#endif

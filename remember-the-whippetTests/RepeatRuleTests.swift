@@ -137,5 +137,10 @@ struct RepeatSchedulerTests {
         #expect(scheduler.postponed(Fixtures.day(2026, 12, 19), now: Fixtures.now) == Fixtures.day(2026, 12, 20))
         #expect(scheduler.postponed(Fixtures.at(2026, 12, 19, 9), now: Fixtures.now) == Fixtures.at(2026, 12, 20, 9))
         #expect(scheduler.postponed(nil, now: Fixtures.now) == Fixtures.day(2026, 12, 20))
+        // An overdue task goes to tomorrow, keeping its time.
+        #expect(scheduler.postponed(Fixtures.day(2026, 12, 15), now: Fixtures.now) == Fixtures.day(2026, 12, 20))
+        #expect(scheduler.postponed(Fixtures.at(2026, 12, 10, 18), now: Fixtures.now) == Fixtures.at(2026, 12, 20, 18))
+        // A future task moves on one day as before.
+        #expect(scheduler.postponed(Fixtures.day(2026, 12, 25), now: Fixtures.now) == Fixtures.day(2026, 12, 26))
     }
 }

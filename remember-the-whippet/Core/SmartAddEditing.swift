@@ -100,3 +100,50 @@ nonisolated enum EmojiInput {
             || (first.properties.isEmoji && character.unicodeScalars.count > 1)
     }
 }
+
+/// The quick-pick buttons under Smart Add (Due, Priority, Tag, Repeat). Each writes ordinary
+/// Smart Add text into the line, so typing and tapping always agree.
+nonisolated enum QuickPick {
+    /// Replaces the line's due date, priority or repeat with `token` (nil just removes it).
+    /// For a tag, `token` is added if the line doesn't have it yet.
+    static func set(_ kind: SmartAddChip.Kind, to token: String?, in line: String, calendar: Calendar, now: Date) -> String {
+        let parsed = SmartAddParser(calendar: calendar, now: now).parse(line)
+        let chips = SmartAddEditing.chips(for: parsed, calendar: calendar, now: now)
+        var result = line
+        if case .tag = kind {
+            if chips.contains(where: { $0.kind == kind }) { return line }
+        } else {
+            for chip in chips where chip.kind == kind {
+                result = SmartAddEditing.removing(chip, from: result)
+            }
+        }
+        result = result.trimmingCharacters(in: .whitespaces)
+        if let token { result = result.isEmpty ? token : result + " " + token }
+        return result + " "
+    }
+
+    /// The due dates offered: today, tomorrow, the next five weekdays by name, and in a week.
+    static func dueChoices(calendar: Calendar, now: Date) -> [(title: String, token: String)] {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_GB")
+        var choices = [("Today", "^today"), ("Tomorrow", "^tomorrow")]
+        let today = calendar.startOfDay(for: now)
+        for offset in 2...6 {
+            let day = calendar.adding(days: offset, to: today)
+            formatter.dateFormat = "EEEE"
+            let name = formatter.string(from: day)
+            formatter.dateFormat = "EEE"
+            choices.append((name, "^" + formatter.string(from: day).lowercased()))
+        }
+        choices.append(("In a week", "^in 1 week"))
+        return choices
+    }
+
+    static let repeatChoices: [(title: String, token: String)] = [
+        ("Every day", "*every day"), ("Every week", "*every week"), ("Every month", "*every month"),
+        ("Every year", "*every year"), ("After 1 day", "*after 1 day"), ("After 1 week", "*after 1 week"),
+        ("After 1 month", "*after 1 month"),
+    ]
+}
