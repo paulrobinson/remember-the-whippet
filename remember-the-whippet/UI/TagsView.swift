@@ -48,7 +48,7 @@ struct TagsView: View {
             Button("Create") { create() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("One word, no spaces. Pick its colour and emoji after.")
+            Text("One word, no spaces. Pick its colour after.")
         }
         .alert("Couldn\u{2019}t make that tag", isPresented: Binding(get: { createProblem != nil }, set: { if !$0 { createProblem = nil } })) {
             Button("OK") {}
@@ -106,12 +106,11 @@ struct EditTagLoader: View {
     }
 }
 
-/// Name, optional emoji and colour for one tag, with a preview chip.
+/// Name and colour for one tag, with a preview chip.
 struct EditTagView: View {
     @Bindable var tag: Tag
     @Environment(\.modelContext) private var context
     @State private var name = ""
-    @State private var emoji = ""
     @State private var nameProblem: String?
     @FocusState private var nameFocused: Bool
 
@@ -136,29 +135,6 @@ struct EditTagView: View {
                 } else {
                     Text("Typed as #\(tag.name) in Smart Add and search.")
                 }
-            }
-
-            Section {
-                HStack {
-                    TextField("None", text: $emoji)
-                        .frame(width: 60)
-                        .multilineTextAlignment(.center)
-                        .font(.title2)
-                        .onChange(of: emoji) { _, typed in setEmoji(typed) }
-                    Text("Shown before the name")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if tag.emoji != nil {
-                        Button("Clear") {
-                            emoji = ""
-                            tag.emoji = nil
-                        }
-                    }
-                }
-            } header: {
-                Text("Emoji (optional)")
-            } footer: {
-                Text("Use the emoji keyboard (🌐 or 😀 key).")
             }
 
             Section("Colour") {
@@ -192,7 +168,6 @@ struct EditTagView: View {
         .navigationTitle("Edit tag")
         .onAppear {
             name = tag.name
-            emoji = tag.emoji ?? ""
         }
         .onDisappear(perform: saveName)
     }
@@ -210,11 +185,5 @@ struct EditTagView: View {
                 nameProblem = "There's already a tag called #\(TagName.normalised(name) ?? name). Kept #\(tag.name)."
             }
         }
-    }
-
-    private func setEmoji(_ typed: String) {
-        let single = EmojiInput.single(from: typed)
-        tag.emoji = single
-        if (single ?? "") != typed { emoji = single ?? "" }
     }
 }

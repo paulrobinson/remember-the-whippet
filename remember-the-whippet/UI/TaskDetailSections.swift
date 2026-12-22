@@ -34,7 +34,7 @@ struct TagsSection: View {
             if !others.isEmpty {
                 Menu {
                     ForEach(others) { tag in
-                        Button([tag.emoji, tag.name].compactMap { $0 }.joined(separator: " ")) {
+                        Button(tag.name) {
                             actions.add(tag, to: task)
                         }
                     }

@@ -122,7 +122,7 @@ struct AddTaskSheet: View {
     }
 }
 
-/// A chip for one parsed part of the line. Tags use their own colour and emoji;
+/// A chip for one parsed part of the line. Tags use their own colour;
 /// a tag that doesn't exist yet shows grey with a plus.
 private struct ParsedChip: View {
     let chip: SmartAddChip
@@ -146,7 +146,7 @@ private struct ParsedChip: View {
     private var label: String {
         switch chip.kind {
         case .tag(let name):
-            if let tag { return [tag.emoji, tag.name].compactMap { $0 }.joined(separator: " ") }
+            if let tag { return tag.name }
             return "+ \(name)"
         default:
             return chip.text
@@ -201,7 +201,7 @@ private struct QuickPicks: View {
                 .buttonStyle(.plain)
                 Menu {
                     ForEach(tags) { tag in
-                        Button([tag.emoji, tag.name].compactMap { $0 }.joined(separator: " ")) { set(.tag(tag.name), "#" + tag.name) }
+                        Button(tag.name) { set(.tag(tag.name), "#" + tag.name) }
                     }
                 } label: {
                     PickLabel(title: "Tag", icon: "tag")

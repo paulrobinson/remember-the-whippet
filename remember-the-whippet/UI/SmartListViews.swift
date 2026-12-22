@@ -138,7 +138,11 @@ struct SearchView: View {
 
     var body: some View {
         TaskListView(title: "Search", query: text, kind: .search)
+            #if os(iOS)
+            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "tag:home OR priority:1")
+            #else
             .searchable(text: $text, prompt: "tag:home OR priority:1")
+            #endif
             .autocorrectionDisabled()
             #if os(iOS)
             .textInputAutocapitalization(.never)

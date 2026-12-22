@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// A tag shown as its emoji then name, in the tag's colour on a 15% tint of it.
+/// A tag shown as its name, in the tag's colour on a 15% tint of it.
 struct TagChip: View {
     let tag: Tag
 
     var body: some View {
         let colour = PaletteColour(named: tag.colourName).color
-        Text([tag.emoji, tag.name].compactMap { $0 }.joined(separator: " "))
+        Text(tag.name)
             .font(.caption)
             .foregroundStyle(colour)
             .padding(.horizontal, 8)
@@ -77,7 +77,7 @@ struct PriorityCircle: View {
     }
 }
 
-/// "#computer #quick  ↻ every week  ☑ 1/3" under a task's name.
+/// "#computer #quick  ↻  ☑ 1/3" under a task's name. The repeat shows as an icon only.
 private struct TagLine: View {
     let tags: [Tag]
     let rule: RepeatRule?
@@ -86,13 +86,13 @@ private struct TagLine: View {
     var body: some View {
         FlowLayout(spacing: 10) {
             ForEach(tags) { tag in
-                Text("#" + [tag.emoji, tag.name].compactMap { $0 }.joined(separator: " "))
+                Text("#" + tag.name)
                     .foregroundStyle(PaletteColour(named: tag.colourName).textColor)
             }
             if let rule {
-                Label(rule.summary.lowercased(), systemImage: "arrow.clockwise")
-                    .labelStyle(.titleAndIcon)
+                Image(systemName: "arrow.clockwise")
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel(rule.summary)
             }
             if let progress {
                 Label(progress, systemImage: "checklist")
