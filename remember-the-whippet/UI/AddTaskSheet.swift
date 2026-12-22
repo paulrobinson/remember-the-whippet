@@ -10,6 +10,8 @@ struct AddTaskSheet: View {
     @Query(sort: \Tag.name) private var tags: [Tag]
     @State private var line = ""
     @State private var askingAboutTags: [String] = []
+    /// Picked "No date" in the Due menu; otherwise a task with no date is due today.
+    @State private var noDate = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -46,7 +48,13 @@ struct AddTaskSheet: View {
                     }
                 }
 
-                QuickPicks(line: $line, tags: tags, calendar: calendar, now: clock.now)
+                if parsed.due == nil, !parsed.name.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Label(noDate ? "No due date" : "Due today", systemImage: "calendar")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                QuickPicks(line: $line, noDate: $noDate, tags: tags, calendar: calendar, now: clock.now)
 
                 Text(chips.isEmpty
                      ? "^ due date, ! priority 1 to 3, # tag, * repeat. Anything else is the task name."
@@ -108,7 +116,7 @@ struct AddTaskSheet: View {
 
     private func save() {
         askingAboutTags = []
-        if TaskActions(context: context).add(line: line, now: clock.now) != nil {
+        if TaskActions(context: context).add(line: line, now: clock.now, dueTodayIfNone: !noDate) != nil {
             dismiss()
         }
     }
@@ -162,6 +170,7 @@ private struct ParsedChip: View {
 /// Due, Priority, Tag and Repeat buttons. Each writes Smart Add text into the line.
 private struct QuickPicks: View {
     @Binding var line: String
+    @Binding var noDate: Bool
     let tags: [Tag]
     let calendar: Calendar
     let now: Date
@@ -172,9 +181,15 @@ private struct QuickPicks: View {
             HStack(spacing: 8) {
                 Menu {
                     ForEach(QuickPick.dueChoices(calendar: calendar, now: now), id: \.token) { choice in
-                        Button(choice.title) { set(.due, choice.token) }
+                        Button(choice.title) {
+                            noDate = false
+                            set(.due, choice.token)
+                        }
                     }
-                    Button("No date", role: .destructive) { set(.due, nil) }
+                    Button("No date", role: .destructive) {
+                        noDate = true
+                        set(.due, nil)
+                    }
                 } label: {
                     PickLabel(title: "Due", icon: "calendar")
                 }

@@ -12,6 +12,8 @@ enum Route: Hashable {
     case smartList(UUID)
     case search
     case inbox
+    /// Open tasks with one tag, from a tag chip on the Lists tab.
+    case tagTasks(String)
 }
 
 /// The tab bar: Today, Week, + (add a task), Lists and Search. The app opens on Today.
@@ -22,6 +24,7 @@ struct RootView: View {
 
     @State private var selection: AppTab = .today
     @State private var showingAdd = false
+    @Query(filter: #Predicate<TaskItem> { !$0.inInbox && $0.completedAt == nil }) private var open: [TaskItem]
     @Environment(AppClock.self) private var clock
     @Environment(SheetSync.self) private var sheet
     @Environment(\.scenePhase) private var scenePhase
@@ -32,6 +35,7 @@ struct RootView: View {
             Tab("Today", systemImage: "sun.max", value: AppTab.today) {
                 NavigationStack { TaskListView(view: .dueToday).withRoutes() }
             }
+            .badge(badgeCount(open.map(\.snapshot), calendar: RTWCalendar.make(), now: clock.now))
             Tab("Week", systemImage: "calendar", value: AppTab.week) {
                 NavigationStack { TaskListView(view: .dueThisWeek, title: "This week").withRoutes() }
             }
@@ -97,6 +101,8 @@ extension View {
                 SearchView()
             case .inbox:
                 InboxView()
+            case .tagTasks(let name):
+                TaskListView(title: "#" + name, query: "tag:" + name, kind: .smartList)
             }
         }
     }
@@ -189,7 +195,7 @@ struct ListsView: View {
             }
             Section("Tags") {
                 if !tags.isEmpty {
-                    FlowRow(tags: tags)
+                    FlowRow(tags: tags) { open(.tagTasks($0.name)) }
                 }
                 NavigationLink(value: Route.tags) {
                     Label("Edit tags", systemImage: "tag")
@@ -240,10 +246,15 @@ private struct ListTile: View {
 /// Tag chips wrapped onto as many lines as they need.
 private struct FlowRow: View {
     let tags: [Tag]
+    let open: (Tag) -> Void
 
     var body: some View {
         FlowLayout(spacing: 6) {
-            ForEach(tags) { TagChip(tag: $0) }
+            ForEach(tags) { tag in
+                Button { open(tag) } label: { TagChip(tag: tag) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows this tag's open tasks")
+            }
         }
         .padding(.vertical, 4)
     }

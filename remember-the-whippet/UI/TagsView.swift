@@ -6,12 +6,15 @@ struct TagsView: View {
     @Query(sort: \Tag.name) private var tags: [Tag]
     @Environment(\.modelContext) private var context
     @State private var deleting: Tag?
+    @State private var creating = false
+    @State private var newName = ""
+    @State private var createProblem: String?
 
     var body: some View {
         List {
             if tags.isEmpty {
                 ContentUnavailableView("No tags yet", systemImage: "tag",
-                                       description: Text("Type #name in Smart Add to make one."))
+                                       description: Text("Tap + or type #name in Smart Add to make one."))
             }
             ForEach(tags) { tag in
                 NavigationLink(value: Route.tag(tag.id)) {
@@ -28,6 +31,30 @@ struct TagsView: View {
             }
         }
         .navigationTitle("Tags")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("New tag", systemImage: "plus") {
+                    newName = ""
+                    creating = true
+                }
+            }
+        }
+        .alert("New tag", isPresented: $creating) {
+            TextField("Name", text: $newName)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+            Button("Create") { create() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("One word, no spaces. Pick its colour and emoji after.")
+        }
+        .alert("Couldn\u{2019}t make that tag", isPresented: Binding(get: { createProblem != nil }, set: { if !$0 { createProblem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(createProblem ?? "")
+        }
         .confirmationDialog(deleteTitle, isPresented: deletingBinding, titleVisibility: .visible) {
             Button("Delete tag", role: .destructive) {
                 if let deleting { TaskActions(context: context).delete(deleting) }
@@ -35,6 +62,17 @@ struct TagsView: View {
             }
         } message: {
             Text("The tag comes off every task. The tasks stay.")
+        }
+    }
+
+    private func create() {
+        do {
+            try TaskActions(context: context).createTag(named: newName)
+        } catch {
+            switch error {
+            case .invalid: createProblem = "A tag name is one word with no spaces, and not just numbers."
+            case .taken: createProblem = "There\u{2019}s already a tag with that name."
+            }
         }
     }
 

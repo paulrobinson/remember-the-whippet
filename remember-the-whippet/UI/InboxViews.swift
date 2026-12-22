@@ -15,23 +15,25 @@ struct InboxSection: View {
             }
         } header: {
             HStack {
-                Text("Inbox \u{00B7} \(tasks.count) from Claude")
+                Label("Inbox \u{00B7} \(tasks.count) from Claude", systemImage: "tray.and.arrow.down")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.accent)
                     .textCase(nil)
                 Spacer()
                 Button("Confirm all") {
                     withAnimation { TaskActions(context: context).confirmAll(tasks) }
                 }
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.complete)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .tint(Theme.accent)
                 .textCase(nil)
             }
         }
     }
 }
 
-/// One Inbox task: a dashed card with what Smart Add understood, and a Confirm button.
+/// One Inbox task on a light teal row: what Smart Add understood, and a Confirm button.
 struct InboxRow: View {
     let task: TaskItem
     let formatter: DueFormatter
@@ -47,7 +49,13 @@ struct InboxRow: View {
                     .foregroundStyle(.secondary)
                 let tags = task.sortedTags
                 if !tags.isEmpty {
-                    HStack(spacing: 6) { ForEach(tags) { TagChip(tag: $0) } }
+                    HStack(spacing: 10) {
+                        ForEach(tags) { tag in
+                            Text("#" + tag.name)
+                                .font(.footnote)
+                                .foregroundStyle(PaletteColour(named: tag.colourName).textColor)
+                        }
+                    }
                 }
             }
             Spacer(minLength: 8)
@@ -55,22 +63,16 @@ struct InboxRow: View {
                 withAnimation { TaskActions(context: context).confirm(task) }
             }
             .buttonStyle(.bordered)
-            .tint(Theme.complete)
+            .buttonBorderShape(.capsule)
+            .tint(Theme.accent)
             .controlSize(.small)
         }
-        .padding(12)
-        .background {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                .foregroundStyle(.secondary)
-        }
+        .padding(.vertical, 4)
         .background {
             NavigationLink(value: Route.task(task.id)) { EmptyView() }
                 .opacity(0)
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .listRowBackground(Theme.accent.opacity(0.08))
     }
 
     private var details: String {

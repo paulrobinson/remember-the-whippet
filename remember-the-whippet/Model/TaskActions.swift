@@ -78,13 +78,14 @@ struct TaskActions {
     }
 
     /// Adds a task from a Smart Add line. Tags that don't exist yet are created (grey).
+    /// With `dueTodayIfNone`, a line with no due date is due today (the + sheet does this).
     @discardableResult
-    func add(line: String, now: Date = .now) -> TaskItem? {
+    func add(line: String, now: Date = .now, dueTodayIfNone: Bool = false) -> TaskItem? {
         let parsed = SmartAddParser(calendar: calendar, now: now).parse(line)
         let name = parsed.name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return nil }
         let task = TaskItem(name: name)
-        task.due = parsed.due
+        task.due = parsed.due ?? (dueTodayIfNone ? DueDate(date: calendar.startOfDay(for: now), hasTime: false) : nil)
         task.priority = parsed.priority
         task.repeatRule = parsed.repeatRule
         task.createdAt = now
@@ -181,6 +182,17 @@ struct TaskActions {
     }
 
     /// Removes a tag from every task and deletes it. The tasks stay.
+    /// Makes a new tag from the Tags screen. The name follows Smart Add's rules and must be new.
+    @discardableResult
+    func createTag(named raw: String) throws(TagError) -> Tag {
+        guard let name = TagName.normalised(raw) else { throw .invalid }
+        let descriptor = FetchDescriptor<Tag>(predicate: #Predicate { $0.name == name })
+        if let existing = try? context.fetch(descriptor), !existing.isEmpty { throw .taken }
+        let tag = Tag(name: name)
+        context.insert(tag)
+        return tag
+    }
+
     func delete(_ tag: Tag) {
         for task in tag.tasks ?? [] {
             task.tags?.removeAll { $0.id == tag.id }

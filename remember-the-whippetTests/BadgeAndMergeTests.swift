@@ -251,3 +251,25 @@ struct QuickPickTests {
         #expect(parse(line).name == "Buy dog food")
     }
 }
+
+@MainActor
+struct AddDefaultsTests {
+    let container = Store.inMemory()
+    var actions: TaskActions { TaskActions(context: container.mainContext, calendar: Fixtures.calendar) }
+
+    @Test func plusSheetTasksAreDueTodayUnlessDated() throws {
+        let plain = try #require(actions.add(line: "Buy stamps", now: Fixtures.now, dueTodayIfNone: true))
+        #expect(plain.due == Fixtures.day(2026, 12, 19))
+        let dated = try #require(actions.add(line: "Buy stamps ^mon", now: Fixtures.now, dueTodayIfNone: true))
+        #expect(dated.due == Fixtures.day(2026, 12, 21))
+        let undated = try #require(actions.add(line: "Someday idea", now: Fixtures.now))
+        #expect(undated.due == nil)
+    }
+
+    @Test func tagsCanBeMadeOnTheirOwn() throws {
+        let tag = try actions.createTag(named: "#Garden")
+        #expect(tag.name == "garden")
+        #expect(throws: TaskActions.TagError.taken) { try actions.createTag(named: "garden") }
+        #expect(throws: TaskActions.TagError.invalid) { try actions.createTag(named: "two words") }
+    }
+}
