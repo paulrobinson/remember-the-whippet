@@ -63,11 +63,12 @@ enum Theme {
     /// A grey circle for tasks with no priority.
     static let noPriority = Color.secondary.opacity(0.6)
 
-    /// Priority 1 red, 2 orange, 3 blue; nil for no priority.
+    /// Priority 1 red, 2 amber, 3 blue; nil for no priority. Amber is far lighter than red,
+    /// so the two can't be confused even as a thin stripe.
     static func priorityColour(_ priority: Int) -> Color? {
         switch priority {
         case 1: PaletteColour.red.color
-        case 2: PaletteColour.orange.color
+        case 2: PaletteColour.amber.color
         case 3: PaletteColour.blue.color
         default: nil
         }

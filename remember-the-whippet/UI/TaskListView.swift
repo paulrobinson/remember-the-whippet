@@ -135,7 +135,7 @@ struct TaskListView: View {
                         NavigationLink(value: Route.task(task.id)) { EmptyView() }
                             .opacity(0)
                     }
-                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 16))
+                    .listRowInsets(EdgeInsets())
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                         if !task.isCompleted {
                             Button {

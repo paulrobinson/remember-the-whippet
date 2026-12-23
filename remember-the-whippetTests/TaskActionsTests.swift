@@ -125,7 +125,7 @@ struct DueFormatterTests {
     @Test func labels() {
         #expect(formatter.label(Fixtures.day(2026, 12, 19)) == "Today")
         #expect(formatter.label(Fixtures.day(2026, 12, 20)) == "Tomorrow")
-        #expect(formatter.label(Fixtures.day(2026, 12, 18)) == "Yesterday")
+        #expect(formatter.label(Fixtures.day(2026, 12, 18)) == "18 Dec")
         #expect(formatter.label(Fixtures.day(2026, 12, 24)) == "Thu")
         #expect(formatter.label(Fixtures.day(2026, 12, 26)) == "26 Dec")
         #expect(formatter.label(Fixtures.day(2026, 12, 14)) == "14 Dec")

@@ -12,7 +12,7 @@ nonisolated struct DueFormatter {
 
     private var today: Date { calendar.startOfDay(for: now) }
 
-    /// "Today", "Tomorrow", "Yesterday", a weekday ("Thu") within the coming week,
+    /// "Today", "Tomorrow", a weekday ("Thu") within the coming week,
     /// otherwise "3 Jan" (with the year when it isn't this year). A time is added as "09:30".
     func label(_ due: DueDate) -> String {
         let offset = calendar.daysBetween(today, due.date)
@@ -20,7 +20,6 @@ nonisolated struct DueFormatter {
         switch offset {
         case 0: day = "Today"
         case 1: day = "Tomorrow"
-        case -1: day = "Yesterday"
         case 2...6: day = format(due.date, "EEE")
         default:
             let sameYear = calendar.component(.year, from: due.date) == calendar.component(.year, from: today)
